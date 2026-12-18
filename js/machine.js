@@ -1,0 +1,260 @@
+'use strict';
+
+/* ---------- Makine (Web Serial, GRBL) ---------- */
+var M={port:null,writer:null,reader:null,buf:'',pend:[],pendTxt:[],ackWait:[],set:{},prb:null,busy:false,stopReq:false,hmWork:null,hmDone:0,running:false,paused:false,idx:0,total:0,log:[],state:'Bağlı değil',pos:'—',poll:null,err:null,wpos:null,wco:null,ov:null,fs:null};
+function mlogCopy(){var tx=M.log.join('\n');function dl(){download('talas-konsol.txt',tx,'text/plain');}try{navigator.clipboard.writeText(tx).then(function(){toast('Konsol panoya kopyalandı.');},dl);}catch(e){dl();}}
+function mlog(t){M.log.push(t);if(M.log.length>200)M.log.shift();var el=$('#mLog');if(el){el.textContent=M.log.slice(-60).join('\n');el.scrollTop=el.scrollHeight;}}
+function drawMTool(){
+  var g=document.getElementById('mtool');
+  if(!M||!M.wpos||!M.port||V.page!=='mach'){if(g)g.remove();return;}
+  if(!g){g=document.createElementNS(NS,'g');g.id='mtool';g.setAttribute('pointer-events','none');world.appendChild(g);}
+  else if(g.parentNode!==world)world.appendChild(g);
+  var x=M.wpos[0],y=M.wpos[1],r=10/V.z;
+  g.innerHTML='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="none" stroke="var(--danger)" stroke-width="2" vector-effect="non-scaling-stroke"/><path d="M'+(x-2*r)+' '+y+'H'+(x+2*r)+'M'+x+' '+(y-2*r)+'V'+(y+2*r)+'" stroke="var(--danger)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+}
+function mPre(){
+  var el=$('#mPre');
+  var s=M.state||'',conn=!!M.port,al=/^Alarm/i.test(s),R=[];
+  R.push([conn,'USB bağlantısı',conn?'bağlı':'Bağlan düğmesine bas (Chrome / Edge)']);
+  R.push([conn&&!al&&!M.err,'Makine durumu',!conn?'bekleniyor':al?'ALARM: "Kilidi aç ($X)" veya Home yap':M.err?esc(M.err):esc(s)]);
+  R.push([conn&&!!M.gotStatus,'GRBL yanıtı',!conn?'bekleniyor':M.gotStatus?'alınıyor':'yanıt yok: port ve baud (115200) kontrol et']);
+  R.push([conn&&!!M.wpos,'İş koordinatı',M.wpos?'X '+M.wpos[0].toFixed(2)+'  Y '+M.wpos[1].toFixed(2)+'  Z '+M.wpos[2].toFixed(2):'durum bekleniyor']);
+  if(V.mode==='pcb'&&PM){var o=!!PM.r.outline.length;R.push([o||!S.pcb.use.outline||S.pcb.rectOutline,'Kart kenarı',o?'bulundu':S.pcb.use.outline?(S.pcb.rectOutline?'bakır sınırı + 2 mm':'bulunamadı, kenar kesimi yapılmaz'):'kesim kapalı']);}
+  var pn=conn&&/P/.test(M.pins||''),sv=M.set&&M.set['6']!=null?' ($6='+M.set['6']+')':'';
+  var pt=!conn?'bekleniyor':pn?'<b>TEMAS VAR</b>'+sv:'açık'+sv;
+  R.push([conn,'Prob girişi',pt+(!conn?'':pn?' · uç plakaya değmiyorsa kablo veya $6 (prob tersleme) ayarını kontrol et':' · ucu plakaya dokundurunca "TEMAS VAR" yazmalı')]);
+  var pw=$('#pwPin');if(pw)pw.innerHTML='Prob girişi: '+pt;
+  var pp=$('#pwPos');if(pp&&M.wpos)pp.textContent='Konum: X '+M.wpos[0].toFixed(2)+'  Y '+M.wpos[1].toFixed(2)+'  Z '+M.wpos[2].toFixed(2);
+  if(!el)return;
+  var all=R.every(function(r){return r[0];});
+  el.innerHTML=R.map(function(r){return '<div class="chk" style="cursor:default"><b style="color:var(--'+(r[0]?'ok':'danger')+')">'+(r[0]?'✓':'✕')+'</b><span><b>'+r[1]+'</b> · '+r[2]+'</span></div>';}).join('')+(all?'<div class="note">Hazır. "Kazıma iş akışı" sekmesinden başlat; her adım onayla ilerler.</div>':'');
+}
+function mChip(){
+  var c=$('#mChip');if(!c)return;
+  var s=M.state||'',on=!!M.port,al=/^Alarm/i.test(s),w=s.split(':')[0];
+  var tr={Idle:'Hazır',Run:'Çalışıyor',Hold:'Beklemede',Jog:'Hareket',Home:'Home',Door:'Kapak açık',Check:'Kontrol modu',Sleep:'Uyku',Alarm:'ALARM'};
+  c.className='mchip'+(on?(al?' alarm':' on'):'');
+  c.querySelector('span').textContent=on?(tr[w]||s||'Bağlı'):'Bağlı değil';
+  c.title=on?'Makine: '+(s||'bağlı'):'Makine bağlı değil: Bağlantı sekmesini aç';
+}
+function themeApply(th){document.documentElement.dataset.theme=th;try{localStorage.setItem('talas-theme',th);}catch(e){}render();renderPv();}
+function menuAction(arg){
+  if(arg==='conn')pcbGoTab('mach','mach');
+  else if(arg==='flow')pcbGoTab('mach','gcode');
+  else if(arg==='probe')pcbGoTab('mach','probe');
+  else if(arg==='cal')pcbGoTab('cam',V.mode==='pcb'?'pmach':'mset');
+  else if(arg==='theme'){var cur=document.documentElement.dataset.theme||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');themeApply(cur==='dark'?'light':'dark');}
+  else if(arg==='keys'){
+    var rows=[['V','Seç'],['R','Dikdörtgen'],['E','Daire / elips'],['P','Çokgen'],['T','Metin'],['L','Çizgi'],['X','Buda'],['N','Düğüm düzenle'],['Ctrl+Z','Geri al'],['Ctrl+Y','İleri al'],['Ctrl+O','Proje aç']];
+    pcbAsk('Klavye kısayolları','<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 16px">'+rows.map(function(r){return '<kbd style="font:500 12px var(--mono)">'+r[0]+'</kbd><span>'+r[1]+'</span>';}).join('')+'</div>','Kapat');
+  }
+  else if(arg==='about')pcbAsk('Talaş hakkında','Çizim ve PCB (Gerber) işlerini hazırlayıp GRBL tabanlı CNC makineye gönderen araç. Proje ve ayarlar bu tarayıcıda saklanır; ayarları Dosya menüsünden yedekleyebilirsin.','Kapat');
+}
+function mRefresh(){
+  mChip();mPre();
+  var st=$('#mState');if(st)st.textContent=M.state;
+  var ovT=$('#mOv');if(ovT)ovT.textContent=M.ov?('İlerleme %'+M.ov.f+'  ·  Hızlı %'+M.ov.r+'  ·  Mil %'+M.ov.s):'Override bilgisi henüz gelmedi (iş sırasında görünür).';
+  var wpT=$('#mWpos');if(wpT)wpT.textContent=M.wpos?('İş koordinatı  X '+M.wpos[0].toFixed(2)+'  Y '+M.wpos[1].toFixed(2)+'  Z '+M.wpos[2].toFixed(2)):'';
+  drawMTool();
+  var p=$('#mPos');if(p)p.textContent=M.pos;
+  var c=$('#bConn');if(c){c.textContent=M.port?'Bağlantıyı kes':'Bağlan';c.dataset.act=M.port?'disconnect':'connect';}
+  var el=$('#mLog');if(el)el.textContent=M.log.slice(-60).join('\n');
+  mProg();
+}
+function mProg(){
+  moveJobTip();
+  var bar=$('#mBar'),pg=$('#mProg');if(!bar)return;
+  var f=M.total?M.idx/M.total:0;bar.style.width=(f*100)+'%';
+  pg.textContent=M.tc?('Bit değiştirme bekleniyor. Z0\'ı yeniden ayarla, sonra "Bit değişti, devam et".'):M.running?('Gönderiliyor: '+M.idx+' / '+M.total+' satır'+(M.paused?' (duraklatıldı)':'')):(M.err?M.err:(M.port?'Hazır.':'Hazır değil.'));
+}
+async function mWriteBytes(arr){
+  if(!M.writer)throw new Error('Bağlı değil');
+  await M.writer.write(new Uint8Array(arr));
+}
+async function mWrite(s){
+  if(!M.writer)throw new Error('Bağlı değil');
+  await M.writer.write(new TextEncoder().encode(s));
+}
+var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
+GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
+function onLine(l){
+  l=l.trim();if(!l)return;
+  if(l[0]==='<'){
+    var m=/^<([A-Za-z]+)/.exec(l);if(m)M.state=m[1];
+    var q=/(MPos|WPos):\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(l),wc=/WCO:\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(l),ov=/Ov:\s*(\d+),(\d+),(\d+)/.exec(l),fs=/FS:\s*(\d+),(\d+)/.exec(l);
+    if(wc)M.wco=[+wc[1],+wc[2],+wc[3]];
+    var pnm=/Pn:([A-Z]+)/.exec(l);M.pins=pnm?pnm[1]:'';M.gotStatus=true;
+    if(ov)M.ov={f:+ov[1],r:+ov[2],s:+ov[3]};
+    if(fs)M.fs={f:+fs[1],s:+fs[2]};
+    else{var f2=/F:\s*(\d+)/.exec(l);if(f2)M.fs={f:+f2[1],s:M.fs?M.fs.s:0};}
+    if(q){
+      M.pos=q[1]+'  X '+q[2]+'  Y '+q[3]+'  Z '+q[4];
+      var v=[+q[2],+q[3],+q[4]];
+      if(q[1]==='MPos'){M.wpos=M.wco?[v[0]-M.wco[0],v[1]-M.wco[1],v[2]-M.wco[2]]:null;M.mpos=v;}else{M.wpos=v;}
+    }
+    mRefresh();return;
+  }
+  var pm=/^\[PRB:([-+\d.,\s]+):\s*(\d)/i.exec(l);
+  if(pm){var pq=pm[1].split(',').map(parseFloat);M.prb={x:pq[0],y:pq[1],z:pq[2],ok:pm[2]==='1'};}
+  var sm=/^\$(\d+)=(-?[\d.]+)/.exec(l);
+  if(sm)M.set[sm[1]]=sm[2];
+  mlog('< '+l);
+  if(l==='ok'||l.indexOf('error')===0){
+    M.pend.shift();var ptx=M.pendTxt.shift();
+    if(l!=='ok'){if(ptx)mlog('# reddedilen komut: '+ptx);var en=+(/error:(\d+)/.exec(l)||[])[1];M.err='GRBL hatası: '+l+(GERR[en]?' — '+GERR[en]:'')+(ptx?' · reddedilen komut: «'+ptx+'»':(M.idx?' (satır '+M.idx+')':''));M.running=false;}
+    var w=M.ackWait.splice(0);w.forEach(function(f){f();});
+  }else if(l.indexOf('ALARM')===0){var an=+(/ALARM:(\d+)/.exec(l)||[])[1];M.alarmN=an;M.err=l+(GALM[an]?' — '+GALM[an]:'')+' Kilidi açmak için "Kilidi aç ($X)" kullan'+(an===1||an===3||an>=6?', sonra "Home ($H)" veya sıfırı yeniden ayarla.':'.');M.running=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});}
+  else if(/^Grbl/i.test(l)){M.pend=[];M.pendTxt=[];M.state='Hazır';}
+  mProg();
+}
+async function readLoop(){
+  var dec=new TextDecoder();
+  try{
+    while(M.port&&M.port.readable){
+      M.reader=M.port.readable.getReader();
+      try{
+        for(;;){
+          var r=await M.reader.read();if(r.done)break;
+          M.buf+=dec.decode(r.value,{stream:true});
+          var ix;while((ix=M.buf.search(/\r?\n/))>=0){var line=M.buf.slice(0,ix);M.buf=M.buf.slice(ix).replace(/^\r?\n/,'');onLine(line);}
+        }
+      }finally{M.reader.releaseLock();}
+      break;
+    }
+  }catch(e){mlog('! okuma hatası: '+e.message);if(M.port&&!M.closing){mLost('okuma hatası: '+e.message);return;}}
+  if(M.port&&!M.closing)mLost('port kapandı');
+}
+var WLOCK=null;
+async function wakeOn(){try{if(navigator.wakeLock&&!WLOCK){WLOCK=await navigator.wakeLock.request('screen');WLOCK.addEventListener('release',function(){WLOCK=null;});}}catch(e){}}
+function wakeOff(){try{if(WLOCK)WLOCK.release();}catch(e){}WLOCK=null;}
+function mBeep(){try{var c=new (window.AudioContext||window.webkitAudioContext)(),i;for(i=0;i<4;i++){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=0.25;o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*0.4);o.stop(c.currentTime+i*0.4+0.22);}}catch(e){}}
+function mLost(why){
+  if(!M.port||M.lost||M.closing)return;M.lost=true;
+  var was=M.running||M.jobRun,acked=Math.max(0,M.idx-M.pend.length),tot=M.total;
+  M.running=false;clearInterval(M.poll);wakeOff();
+  M.err='USB BAĞLANTISI KOPTU ('+why+').'+(was?' Gönderim '+acked+'. satırda ('+tot+' satırın) durdu. Makine aldığı son komutları bitirip durmuş olabilir. Mil dönüyor olabilir, makineyi ve acil durdurmayı kontrol et. ':' ')+'Kabloyu tak ve Bağlan\'a bas. Arduino bağlanınca resetlenir, o yüzden iş sıfırını yeniden ayarla.';
+  try{if(M.writer)M.writer.releaseLock();}catch(_){}
+  try{M.port.close();}catch(_){}
+  M.port=null;M.writer=null;M.state='Bağlı değil';M.pend=[];M.pendTxt=[];
+  mlog('! USB bağlantısı koptu: '+why+(was?' (gönderilen satır '+acked+'/'+tot+')':''));mBeep();toast('USB bağlantısı koptu!');mRefresh();mProg();
+}
+if(navigator.serial&&navigator.serial.addEventListener)navigator.serial.addEventListener('disconnect',function(e){if(M.port&&(e.target===M.port||e.port===M.port))mLost('cihaz çıkarıldı');});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&M.running)wakeOn();});
+function mReady(){
+  if(!M.port)return 'Makine bağlantısı yok. Makine sayfasından bağlan.';
+  if(!M.gotStatus)return 'GRBL yanıt vermiyor. Doğru portu ve baud hızını (115200) seçtiğinden emin ol.';
+  var s=M.state||'';
+  if(/^Alarm/i.test(s))return 'Makine ALARM durumunda. "Kilidi aç ($X)" veya Home yap, sonra devam et.';
+  if(/^(Hold|Door|Check|Sleep)/i.test(s))return 'Makine "'+s+'" durumunda. Önce Idle durumuna getir (Sürdür veya Reset).';
+  return '';
+}
+async function mConnect(){
+  try{
+    var baud=+($('#baud')?$('#baud').value:115200);
+    M.port=await navigator.serial.requestPort();M.lost=false;M.closing=false;M.gotStatus=false;
+    await M.port.open({baudRate:baud});
+    M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog('# bağlandı ('+baud+' baud)');
+    readLoop();
+    setTimeout(function(){if(M.port&&!M.gotStatus){mlog('# GRBL yanıt vermedi');toast('GRBL yanıt vermiyor. Doğru portu ve baud hızını (115200) seçtiğinden emin ol.');mRefresh();}},3500);
+    M.poll=setInterval(function(){if(M.writer)mWrite('?').catch(function(){});},400);
+    setTimeout(function(){mWrite('\n').catch(function(){});},1200);
+    mRefresh();
+  }catch(e){
+    M.port=null;M.writer=null;
+    toast(/denied|permission|policy|SecurityError/i.test(e.message+e.name)?'Bu çerçeve seri port erişimine izin vermiyor. Sayfayı indirip doğrudan Chrome\'da aç.':'Bağlanılamadı: '+e.message);
+    mRefresh();
+  }
+}
+async function mDisconnect(){
+  M.closing=true;wakeOff();M.running=false;clearInterval(M.poll);
+  try{if(M.reader)await M.reader.cancel();}catch(_){}
+  try{if(M.writer){M.writer.releaseLock();}}catch(_){}
+  try{await M.port.close();}catch(_){}
+  M.port=null;M.writer=null;M.closing=false;M.state='Bağlı değil';M.pos='—';M.wpos=null;M.wco=null;M.ov=null;M.pend=[];M.pendTxt=[];mlog('# bağlantı kesildi');mRefresh();
+}
+function waitAck(){return new Promise(function(res){M.ackWait.push(res);setTimeout(res,4000);});}
+async function runLines(lines){
+  if(M.running){toast('Başka bir iş gönderiliyor.');return;}
+  var raw=lines,src=[];lines=[];
+  raw.forEach(function(l,i0){var c0=l.replace(/\(.*?\)/g,'').replace(/;.*$/,'').trim();if(c0){lines.push(c0);src.push(i0);}});
+  M.src=src;M.tc=null;
+  if(!lines.length)return;
+  M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];mProg();wakeOn();
+  try{
+    while(M.idx<lines.length&&M.running){
+      if(M.paused){await new Promise(function(r){setTimeout(r,120);});continue;}
+      var l=lines[M.idx];
+      if(/^M0\b/.test(l)){
+        while(M.pend.length&&M.running)await waitAck();
+        if(!M.running)break;
+        M.tc={rest:lines.slice(M.idx+1),srcRest:src.slice(M.idx+1),msg:raw[src[M.idx]]||'Bit değiştir'};
+        M.idx++;M.running=false;mProg();mRefresh();toast('Bit değiştirme: bitleri değiştir, Z\'yi yeniden sıfırla, sonra Devam et.');
+        return;
+      }
+      var len=l.length+1,used=M.pend.reduce(function(a,b){return a+b;},0);
+      if(used+len>120){await waitAck();continue;}
+      M.pend.push(len);M.pendTxt.push(l);await mWrite(l+'\n');mlog('> '+l);M.idx++;mProg();
+    }
+    while(M.pend.length&&M.running)await waitAck();
+  }catch(e){if(M.port&&!M.lost)mLost('yazma hatası: '+e.message);else if(!M.err)M.err='Gönderim durdu: '+e.message;}
+  if(!M.tc)wakeOff();
+  var ok=M.idx>=lines.length&&!M.err&&!M.tc;M.running=false;
+  if(ok&&lines.length>3)toast('G-code gönderimi tamamlandı.');
+  mProg();
+}
+function machAction(a,arg){
+  if(a==='connect'){mConnect();return;}
+  if(a==='disconnect'){mDisconnect();return;}
+  if(!M.port){if(['ov','runfrom','tcresume','jog','zero','zeroxy','zeroz','gozero','lift','home','spindle','unlock','run','hold','resume','stop'].indexOf(a)>=0)toast('Önce makineye bağlan.');return;}
+  if(a==='jog'){
+    var p=arg.split(':'),st=parseFloat($('#jstep').value)*U(),f=parseFloat($('#jfeed').value)*U()||800;
+    runLines(['G21','G91','G1 '+p[0]+(+p[1]*st)+' F'+f,'G90']);return;
+  }
+  if(a==='zero'){runLines(['G54','G10 L20 P1 X0 Y0 Z0']);toast('Sıfır noktası bu konum olarak ayarlandı.');return;}
+  if(a==='spindle'){runLines([arg==='on'?'M3 S'+Math.round(bits().rpm):'M5']);return;}
+  if(a==='zeroxy'){runLines(['G54','G10 L20 P1 X0 Y0']);toast('X ve Y sıfırı ayarlandı.');return;}
+  if(a==='zeroz'){runLines(['G54','G10 L20 P1 Z0']);toast('Z sıfırı ayarlandı.');return;}
+  if(a==='lift'){runLines(['G21','G90','G0 Z'+fnum(S.set.safeZ)]);return;}
+  if(a==='gozero'){runLines(['G21','G90','G54','G0 Z'+fnum(S.set.safeZ),'G0 X0 Y0']);return;}
+  if(a==='home'){runLines(['$H']);return;}
+  if(a==='unlock'){runLines(['$X']);return;}
+  if(a==='run'){
+    var gen=curGen();
+    if(!gen.lines.length||gen.warnings.some(function(w){return /Kesilecek şekil yok/.test(w);})){toast('Kesilecek şekil yok.');return;}
+    var rb0=boundsReport(gen);if(rb0&&!V.ackBounds){V.ackBounds=true;setTimeout(function(){V.ackBounds=false;},8000);toast(rb0+' Yine de göndermek için tekrar bas.');return;}
+    V.ackBounds=false;M.jobRun=true;runLines(gen.lines).then(function(){M.jobRun=false;moveJobTip();});return;
+  }
+  if(a==='ov'){
+    var pr=arg.split(':'),kind=pr[0],dv=+pr[1],code;
+    if(kind==='f')code=dv===0?0x90:dv===10?0x91:dv===-10?0x92:dv===1?0x93:0x94;
+    else if(kind==='s')code=dv===0?0x99:dv===10?0x9A:dv===-10?0x9B:dv===1?0x9C:0x9D;
+    else code=dv===0?0x95:dv===50?0x96:0x97;
+    mWriteBytes([code]).catch(function(){toast('Bağlı değil.');});
+    if(M.ov){
+      if(kind==='f')M.ov.f=dv===0?100:clamp(M.ov.f+dv,10,200);
+      else if(kind==='s')M.ov.s=dv===0?100:clamp(M.ov.s+dv,10,200);
+      else M.ov.r=dv===0?100:dv;
+      if(kind==='f'&&M.ov.f>110)toast('İlerleme %'+M.ov.f+': köşeler yuvarlanabilir. Hassas iş için %100 veya altı.');
+      mRefresh();
+    }
+    return;
+  }
+  if(a==='runfrom'){
+    var gen2=curGen(),n=Math.round(+($('#mFrom')||{}).value);
+    if(!(n>=1)||n>gen2.lines.length){toast('Satır 1 ile '+gen2.lines.length+' arasında olmalı.');return;}
+    var rb=boundsReport(gen2);if(rb&&!V.ackBounds){V.ackBounds=true;setTimeout(function(){V.ackBounds=false;},8000);toast(rb+' Yine de başlatmak için tekrar bas.');return;}
+    var rl=resumeLines(gen2.lines,n-1);
+    M.jobRun=true;runLines(rl).then(function(){M.jobRun=false;moveJobTip();});return;
+  }
+  if(a==='tcresume'){
+    if(!M.tc){toast('Bekleyen bit değişimi yok.');return;}
+    var rest=M.tc.rest;M.tc=null;M.jobRun=true;runLines(rest).then(function(){M.jobRun=false;moveJobTip();});return;
+  }
+  if(a==='hold'){mWrite('!').catch(function(){});M.paused=true;mProg();return;}
+  if(a==='resume'){mWrite('~').catch(function(){});M.paused=false;mProg();return;}
+  if(a==='stop'){
+    M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];M.stopReq=true;M.tc=null;
+    mWrite('\x18').catch(function(){});M.ackWait.splice(0).forEach(function(f){f();});
+    mlog('# DURDUR (soft reset)');M.err='Durduruldu. Devam etmeden önce sıfır noktasını kontrol et.';mProg();return;
+  }
+}
