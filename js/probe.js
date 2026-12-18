@@ -56,9 +56,10 @@ function probePinBusy(){
   return false;
 }
 async function mUnlockIfProbeAlarm(){
-  if(/^Alarm/i.test(M.state||'')&&(M.alarmN===4||M.alarmN===5)){
+  if((M.alarmN===4||M.alarmN===5)&&(/^Alarm/i.test(M.state||'')||M.err)){
     mlog('# prob alarmı: kilit açılıyor ($X)');
     await mWrite('$X\n');
+    await pcbSleep(450);
     for(var k=0;k<12&&/^Alarm/i.test(M.state||'');k++)await pcbSleep(250);
     M.alarmN=null;M.err=null;
   }
@@ -75,6 +76,16 @@ async function setZ0(thick,trig){
   }
   M.err='Z0 doğrulanamadı: durumda Z='+(M.wpos?M.wpos[2].toFixed(3):'?')+' (beklenen '+thick+')';
   return false;
+}
+/* Prob başarısız olunca: alarmı aç, ucu başlangıç yüksekliğine (makine koordinatı) geri çıkar */
+async function probeRecover(zStart,depth){
+  try{
+    await mUnlockIfProbeAlarm();
+    if(M.err&&/error:9/.test(M.err))M.err=null;
+    if(zStart!=null&&isFinite(zStart)){await sendCmd('G90');await sendCmd('G53 G0 Z'+fnum(zStart));}
+    else{await sendCmd('G91');await sendCmd('G0 Z'+fnum(depth));await sendCmd('G90');}
+    await pcbWaitIdle();
+  }catch(e){}
 }
 function getSafeZ(){
   var C=S.hmcfg||{},mz=+(V.mode==='pcb'?S.pcb.safeZ:S.set.safeZ)||0;
@@ -135,7 +146,7 @@ function askZZeroDialog(P,z1,z2,label){
       step=v;jogging=true;
       setStat('Hareket ediyor: Z'+(dir>0?'+':'−')+fnum(v)+' mm…','');
       try{
-        await runLines(['G21','G91','G0 Z'+fnum(dir*v),'G90']);
+        await runLines(['G21','G91',dir>0?'G0 Z'+fnum(v):'G1 Z-'+fnum(v)+' F60','G90']);
         await pcbWaitIdle();
         if(M.err)setStat('Hareket hatası: '+M.err,'err');
         else{manualJogged=true;setStat('Z '+(dir>0?'+':'−')+fnum(v)+' mm hareket edildi.','ok');}
@@ -236,7 +247,7 @@ async function zProbe(opts){
     if(!connOk)return {ok:false,aborted:true};
   }
   if(probePinBusy())return {ok:false};
-  M.busy=true;var P=S.probe,perr=null,z1=null,z2=null,hit1=false,hit2=false;
+  M.busy=true;var P=S.probe,perr=null,z1=null,z2=null,hit1=false,hit2=false,zStart=M.mpos?M.mpos[2]:null,failed=false;
   try{
     await mUnlockIfProbeAlarm();
     M.prb=null;await mIdleWait();
@@ -255,9 +266,9 @@ async function zProbe(opts){
     }
     await pcbWaitIdle();
     await sendCmd('G90');
-    if(!hit1){toast((perr||'Prob temas bulamadı.')+' Bağlantıyı, plakayı ve "Azami iniş" değerini (şu an '+D(P.depth)+' '+ul()+') kontrol et.');return {ok:false};}
-    if(!hit2){toast('İkinci (doğrulama) teması alınamadı: '+(perr||'bilinmeyen hata')+'. Probe\'u yeniden çalıştır.');return {ok:false};}
-    if(Math.abs(z2-z1)>0.05){toast('Probe ölçümleri tutarsız (fark '+Math.abs(z2-z1).toFixed(3)+' mm). Klips ve plaka temasını kontrol edip tekrar dene.');return {ok:false};}
+    if(!hit1){failed=true;await probeRecover(zStart,P.depth);toast((perr||'Prob temas bulamadı.')+' Bağlantıyı, plakayı ve "Azami iniş" değerini (şu an '+D(P.depth)+' '+ul()+') kontrol et.');return {ok:false};}
+    if(!hit2){failed=true;await probeRecover(zStart,P.depth);toast('İkinci (doğrulama) teması alınamadı: '+(perr||'bilinmeyen hata')+'. Probe\'u yeniden çalıştır.');return {ok:false};}
+    if(Math.abs(z2-z1)>0.05){failed=true;await probeRecover(zStart,P.depth);toast('Probe ölçümleri tutarsız (fark '+Math.abs(z2-z1).toFixed(3)+' mm). Klips ve plaka temasını kontrol edip tekrar dene.');return {ok:false};}
   }catch(e){toast(e.message);return {ok:false};}
   finally{M.busy=false;}
   // Dokunma sonrası yukarı kalkmadan o konumda kal ve Z sıfırlama onay penceresini aç
@@ -366,12 +377,24 @@ async function probeMap(opts){
     // Önce güvenli Z yüksekliğine çık, sonra X0 Y0 sıfır noktasına dön
     await runLines(['G90','G0 Z'+fnum(safeZ),'G0 X0 Y0']);
     await pcbWaitIdle();
-  }catch(e){toast(e.message);}
+  }catch(e){
+    toast(e.message);
+    M.busy=false;
+    await probeRecoverHm(safeZ);
+  }
   finally{M.busy=false;M.hmWork=null;afterProbeUI();}
   if(ok&&!opts.silentRemove){
     await askProbeRemove(true,safeZ);
   }
   return ok;
+}
+async function probeRecoverHm(safeZ){
+  try{
+    await mUnlockIfProbeAlarm();
+    M.err=null;
+    await runLines(['G90','G0 Z'+fnum(safeZ),'G0 X0 Y0']);
+    await pcbWaitIdle();
+  }catch(e){}
 }
 function hmDemo(){
   var C=S.hmcfg,W=S.work.w,H=S.work.h,nx=C.nx,ny=C.ny,z=[];

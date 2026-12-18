@@ -199,7 +199,7 @@ async function runLines(lines){
   }catch(e){if(M.port&&!M.lost)mLost('yazma hatası: '+e.message);else if(!M.err)M.err='Gönderim durdu: '+e.message;}
   if(!M.tc)wakeOff();
   var ok=M.idx>=lines.length&&!M.err&&!M.tc;M.running=false;
-  if(ok&&lines.length>3)toast('G-code gönderimi tamamlandı.');
+  if(ok&&lines.length>30)toast('G-code gönderimi tamamlandı.');
   mProg();
 }
 function machAction(a,arg){
