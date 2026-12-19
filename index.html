@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talaş CNC</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#141820">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="app" id="app" data-page="draw">
+  <header class="top">
+    <nav class="menubar" id="menubar" aria-label="Menü">
+      <div class="mwrap">
+        <button class="mb menu-ico" aria-haspopup="true" aria-expanded="false" title="Menü" aria-label="Menü">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="mmenu" role="menu" hidden>
+          <div class="mgrp">Proje</div>
+          <button class="mi" role="menuitem" data-only="draw" data-act="newproj"><span>Yeni proje</span></button>
+          <button class="mi" role="menuitem" data-only="draw" data-act="importproj"><span>Proje aç…</span><kbd>Ctrl+O</kbd></button>
+          <button class="mi" role="menuitem" data-only="draw" data-act="exportproj"><span>Projeyi indir (.json)</span></button>
+          <button class="mi" role="menuitem" data-only="draw" data-act="copyproj"><span>Projeyi kopyala</span></button>
+          <button class="mi" role="menuitem" data-only="draw" data-act="tpl"><span>Şablonlar…</span></button>
+          <button class="mi" role="menuitem" data-only="pcb" data-act="pcbfile"><span>Gerber ZIP veya PDF aç…</span></button>
+          <div class="msep"></div>
+          <div class="mgrp">Görünüm</div>
+          <button class="mi" role="menuitem" data-act="fit"><span>Görünümü sığdır</span></button>
+          <button class="mi" role="menuitem" data-only="draw" data-act="dims"><span>Ölçüleri göster / gizle</span></button>
+          <button class="mi" role="menuitem" data-act="layout"><span>Dikey / yatay ekran</span></button>
+          <button class="mi" role="menuitem" data-act="mn:theme"><span>Açık / koyu tema</span></button>
+          <div class="msep"></div>
+          <div class="mgrp">Araçlar</div>
+          <button class="mi" role="menuitem" data-act="setexport"><span>Ayarları yedekle (.json)</span></button>
+          <button class="mi" role="menuitem" data-act="setimport"><span>Yedekten yükle…</span></button>
+          <button class="mi" role="menuitem" data-act="mn:cal"><span>Makine kalibrasyonu</span></button>
+          <button class="mi danger" role="menuitem" data-act="stop"><span>Acil durdur</span></button>
+          <div class="msep"></div>
+          <button class="mi" role="menuitem" data-act="mn:keys"><span>Klavye kısayolları</span></button>
+          <button class="mi" role="menuitem" data-act="mn:about"><span>Talaş hakkında</span></button>
+        </div>
+      </div>
+    </nav>
+    <div class="brand"><i></i>Talaş</div>
+    <input id="projName" aria-label="Proje adı" value="Örnek proje" maxlength="60">
+    <div class="modeseg" id="modeSeg" role="group" aria-label="Proje türü"><button data-act="appmode:draw" aria-pressed="true" title="Çizimle iş hazırla">Çizim</button><button data-act="appmode:pcb" aria-pressed="false" title="Gerber ZIP ile PCB hazırla">PCB</button></div>
+    <nav class="pages" id="pages" aria-label="Sayfalar">
+      <button data-act="page:draw" aria-current="page"><b>1</b><span>Çizim</span></button>
+      <button data-act="page:cam"><b>⚙</b><span>Ayarlar</span></button>
+      <button data-act="page:sim"><b>2</b><span>Önizle</span></button>
+      <button data-act="page:mach"><b>3</b><span>Kes</span></button>
+    </nav>
+    <div class="hright">
+      <button class="btn ed" data-act="undo" id="bUndo" title="Geri al (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Geri al</button>
+      <button class="btn ed" data-act="redo" id="bRedo" title="İleri al (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+      <button class="btn dd" hidden style="display:none" data-act="dims" id="bDims" aria-pressed="true" title="Ölçüleri göster/gizle">Ölçüler</button>
+      <button class="mchip" id="mChip" data-act="mn:conn" title="Makine bağlı değil: Bağlantı sekmesini aç"><i></i><span>Bağlı değil</span></button>
+      <button class="btn" id="bLayout" data-act="layout" aria-pressed="false" title="Dikey / yatay ekran düzeni">▯ Dikey</button>
+      <button class="btn" id="bSettings" data-act="page:cam" title="Ayarlar" aria-pressed="false">⚙ Ayarlar</button>
+    </div>
+  </header>
+
+  <nav class="tools" id="tools" aria-label="Araçlar">
+    <button class="tool" data-tool="select" aria-pressed="true" title="Seç (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg><kbd>V</kbd></button>
+    <button class="tool" data-tool="rect" aria-pressed="false" title="Dikdörtgen (R)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg><kbd>R</kbd></button>
+    <button class="tool" data-tool="ellipse" aria-pressed="false" title="Daire / elips (E)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg><kbd>E</kbd></button>
+    <button class="tool" data-tool="poly" aria-pressed="false" title="Çokgen (P)"><svg viewBox="0 0 24 24"><path d="M12 3l8 5v8l-8 5-8-5V8z"/></svg><kbd>P</kbd></button>
+    <button class="tool" data-tool="text" aria-pressed="false" title="Metin (T)"><svg viewBox="0 0 24 24"><path d="M5 6h14M12 6v13M9 19h6"/></svg><kbd>T</kbd></button>
+    <button class="tool" data-tool="line" aria-pressed="false" title="Çizgi (L)"><svg viewBox="0 0 24 24"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="1.6"/><circle cx="19" cy="5" r="1.6"/></svg><kbd>L</kbd></button>
+    <button class="tool" data-tool="trim" aria-pressed="false" title="Buda (X)"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8 7.5L20 18M8 16.5L20 6"/></svg><kbd>X</kbd></button>
+    <button class="tool" data-tool="node" aria-pressed="false" title="Düğüm düzenle (N)"><svg viewBox="0 0 24 24"><path d="M4 18C8 4 16 20 20 6"/><rect x="2.5" y="16.5" width="3" height="3"/><rect x="18.5" y="4.5" width="3" height="3"/></svg><kbd>N</kbd></button>
+    <button class="tool" data-tool="hand" aria-pressed="false" title="Kaydır (H)"><svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/></svg><kbd>H</kbd></button>
+    <button class="tool" data-tool="measure" aria-pressed="false" title="Ölç (M)"><svg viewBox="0 0 24 24"><path d="M3 16L16 3l5 5L8 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/></svg><kbd>M</kbd></button>
+    <div class="tool-sep"></div>
+    <button class="tool" data-act="svgimport" title="SVG / DXF / resim içe aktar"><svg viewBox="0 0 24 24"><path d="M12 4v11m-4-4l4 4 4-4M5 19h14"/></svg></button>
+    <button class="tool" data-act="reliefimport" title="Resim → kabartma / gri ton gravür"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 16l4-4 3 3 3-5 6 6"/><circle cx="9" cy="9" r="1.2"/></svg></button>
+    <input type="file" id="reliefFile" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+    <input type="file" id="svgFile" accept=".svg,image/svg+xml,.dxf,image/png,image/jpeg,image/webp,image/bmp" hidden>
+  </nav>
+
+  <section class="stage" id="stage">
+    <svg id="pcbv" role="img" aria-label="PCB önizleme"></svg>
+    <input type="file" id="projFile" accept=".json,application/json" hidden><input type="file" id="setFile" accept=".json,application/json" hidden><input type="file" id="pcbZip" multiple accept=".pdf,.zip,.gbr,.ger,.gtl,.gbl,.gko,.gm1,.gm2,.gm3,.gml,.oln,.cmp,.sol,.drl,.xln,.exc,.txt,.gbo,.gto,.gts,.gbs,.gtp,.gbp,.gbrjob" hidden>
+    <canvas id="simc"></canvas>
+    <svg id="cv" role="img" aria-label="Çalışma alanı">
+      <defs></defs>
+      <g id="world">
+        <rect class="tbl" id="tbl"/>
+        <rect class="wp" id="wp"/>
+        <path class="gridp" id="grid"/>
+        <g id="origin"></g>
+        <g id="shapes"></g>
+        <g id="pv"></g>
+        <g id="sel"></g>
+        <g id="tmp"></g>
+      </g>
+    </svg>
+    <svg id="ovl" aria-hidden="true"></svg>
+    <div class="v3" id="v3"></div>
+    <div class="simbar" id="simbar">
+      <button class="btn sm" data-act="play" id="bPlay">Oynat</button>
+      <input type="range" id="simRange" min="0" max="1000" value="1000" aria-label="Simülasyon ilerlemesi">
+      <span class="pill" id="simInfo">%100</span>
+      <div class="vseg" role="group" aria-label="Simülasyon görünümü"><button data-act="view:path" data-view="path" aria-pressed="true">Yol</button><button data-act="view:mat" data-view="mat" aria-pressed="false">Malzeme</button><button data-act="view:3d" data-view="3d" aria-pressed="false">3B</button></div>
+    </div>
+    <div class="zoom">
+      <button class="btn" data-act="zin" aria-label="Yakınlaştır">+</button>
+      <button class="btn" data-act="zout" aria-label="Uzaklaştır">−</button>
+      <button class="btn" data-act="fit" aria-label="Sığdır"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <div class="statusbar">
+      <span class="pill" id="coord">X 0.0  Y 0.0</span>
+      <span class="pill" id="zoomInfo">%100</span>
+      <span class="pill" id="hint">Örnek proje yüklü. Soldan bir araç seçip sürükleyerek çiz.</span>
+    </div>
+  </section>
+
+  <aside class="panel">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panelBody"></div>
+  </aside>
+</div>
+
+<!-- Üçüncü parti kütüphaneler ve yazı tipleri -->
+<script src="vendor/clipper.js"></script>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/opentype.min.js"></script>
+<script src="vendor/fonts.js"></script>
+<script src="vendor/hershey.js"></script>
+<script src="vendor/delaunator.min.js"></script>
+
+<!-- Çekirdek motor (DOM bağımsız) -->
+<script src="js/engine.js"></script>
+
+<!-- Uygulama modülleri -->
+<script src="js/state.js"></script>
+<script src="js/canvas.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/pcb.js"></script>
+<script src="js/wizard.js"></script>
+<script src="js/importers.js"></script>
+<script src="js/machine.js"></script>
+<script src="js/probe.js"></script>
+<script src="js/main.js"></script>
+<script>
+/* PWA: servis çalışanı + "yeni sürüm" bildirimi */
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  window.addEventListener('load',function(){
+    navigator.serviceWorker.register('sw.js').then(function(reg){
+      var had=!!navigator.serviceWorker.controller;
+      reg.addEventListener('updatefound',function(){
+        var nw=reg.installing;if(!nw)return;
+        nw.addEventListener('statechange',function(){
+          if(nw.state==='installed'&&had){
+            var b=document.createElement('div');b.setAttribute('role','status');
+            b.style.cssText='position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:99999;background:#d97740;color:#141820;padding:10px 14px;border-radius:10px;font:600 14px system-ui;box-shadow:0 6px 24px rgba(0,0,0,.4);cursor:pointer';
+            b.textContent='Yeni sürüm hazır. Yenilemek için tıkla (iş sürerken yenileme).';
+            b.onclick=function(){location.reload();};document.body.appendChild(b);
+          }
+        });
+      });
+      setInterval(function(){reg.update().catch(function(){});},30*60*1000);
+    }).catch(function(){});
+  });
+}
+</script>
+</body>
+</html>
