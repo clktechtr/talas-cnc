@@ -77,14 +77,6 @@ function cutSection(sel){
   }
   return h;
 }
-function panelCut(){
-  var h=inlayJobSection()+shapeList('Önce 1. sayfada çizim yap.','Kesilecek şekiller');
-  if(S.shapes.length)h+='<div class="actions"><button class="btn sm" data-act="selall">Hepsini seç</button></div>';
-  var sel=selShapes();
-  if(!sel.length)h+=S.shapes.length?'<div class="note">Kesim ayarını değiştirmek için listeden veya çalışma alanından şekil seç. Shift ile birden fazla şekil seçebilirsin.</div>':'';
-  else h+=cutSection(sel);
-  return h;
-}
 function genSection(){
   var s=S.set,u=ul();
   return '<div><h3>Genel işleme ayarları</h3><div class="grid2">'+fld('Güvenli Z','set','safeZ',D(s.safeZ),{unit:u})+fld('Hızlı hareket','set','rapid',D(s.rapid),{unit:u+'/dk'})+'</div>'+
@@ -178,14 +170,23 @@ function chk(label,scope,key,val){
   return '<label class="chk"><input type="checkbox" data-s="'+scope+'" data-p="'+key+'" data-t="chk"'+(val?' checked':'')+'>'+label+'</label>';
 }
 function panelShape(){
-  var sel=selShapes(),h='';
-  h+=shapeList('Henüz şekil yok. Soldan bir araç seçip çalışma alanında sürükle ya da SVG içe aktar.');
+  var sel=selShapes(),h='',u=ul();
   if(!sel.length){
-    if(S.shapes.length)h+='<div class="note">Düzenlemek için bir şekil seç. Shift ile birden fazla seçebilirsin.</div>';
+    h+=shapeList('Henüz şekil yok. Soldan bir araç seçip çalışma alanında sürükle ya da SVG içe aktar.');
+    if(S.shapes.length)h+='<div class="actions"><button class="btn sm" data-act="selall">Hepsini seç</button></div>'+
+      '<div class="note">Bir şeklin ayarlarını açmak için çalışma alanında şekle dokun ya da listeden seç. Gruplanmış şekillerden birine dokunursan grubun tamamı seçilir ve ayarlar hepsine uygulanır. Shift ile birden fazla şekil seçebilirsin.</div>';
     return h;
   }
-  var s=sel[0],one=sel.length===1,c=s.cut,u=ul();
+  var s=sel[0],one=sel.length===1,grp=sameGroup(sel);
+  if(grp){
+    h+='<div><h3>Seçili grup</h3><div class="note"><b>'+sel.length+' şekilli grup.</b> Kesim ayarları, çoğaltma, hizalama ve silme tüm gruba uygulanır. Tek bir şeklin ayarını değiştirmek için aşağıdan onu seç.</div><div class="list">'+
+      sel.map(function(q){return '<button class="row" data-act="pickone:'+q.id+'"><span class="nm">'+esc(q.name)+'</span><span class="chip">'+CUTLBL[q.cut.type]+' '+D(q.cut.depth)+'</span></button>';}).join('')+'</div></div>';
+  }else if(one&&s.grp){
+    h+='<div><h3>Grup üyesi</h3><div class="note">Bu şekil bir grubun parçası. Ayarlar yalnızca bunu etkiler.</div><div class="actions" style="margin-top:6px"><button class="btn sm" data-act="pick:'+s.id+'">Tüm grubu seç</button></div></div>';
+  }
   if(one&&V.tool==='node')h+='<div><h3>Eğri düğümleri</h3><div class="actions"><button class="btn sm" data-act="nodeact:smooth">Seçili düğümü yumuşat</button><button class="btn sm" data-act="nodeact:corner">Köşeli yap</button></div><div class="actions" style="margin-top:6px"><button class="btn sm" data-act="nodeact:all">Tümünü yumuşat</button><button class="btn sm" data-act="nodeact:none">Tümünü köşeli yap</button></div><div class="note" style="margin-top:6px">Önce bir düğüme tıkla. Çift tık da yumuşat/köşeli arasında geçiş yapar. Eğriler kesimde otomatik çokgene çevrilir.</div></div>';
+  /* Kesim ayarları şekil sekmesinin başında: dokununca doğrudan görünür, grupta hepsine uygulanır */
+  h+=cutSection(sel);
   if(one&&s.type==='text')h+=textSection(s);
   if(one)h+=traceSection(s)+reliefOutlineSection(s);
   if(one){
@@ -196,14 +197,18 @@ function panelShape(){
       fld('Açı','sh','rot',+(s.rot||0).toFixed(2),{unit:'°'})+
       (s.type==='poly'?fld('Kenar','sh','sides',s.sides||6,{step:1,min:3}):'<span></span>')+
       '</div><div style="margin-top:8px">'+chk('En-boy oranını kilitle','v','lock',V.lock)+'</div></div>';
-  }else{
-    h+='<div class="note">'+sel.length+' şekil seçili. Kesim ayarları hepsine uygulanır.</div>'+groupSection(sel)+offsetSection()+boolSection(sel)+inlaySection()+nestSection();
+  }else if(!grp){
+    h+='<div class="note">'+sel.length+' şekil seçili. Kesim ayarları hepsine uygulanır.</div>';
   }
-  h+='<div><h3>Kesim</h3><div class="note"><b>'+modeLabel(c)+'</b>'+(c.type==='none'?'':', derinlik '+D(c.depth)+' '+u)+'.</div><div class="actions" style="margin-top:8px"><button class="btn sm" data-act="gotab:cut">Kesim sekmesinde ayarla</button></div></div>';
+  if(!one)h+=groupSection(sel);
   h+='<div><h3>Hizala (malzemeye göre)</h3><div class="actions">';
   [['l','Sol'],['cx','Orta X'],['r','Sağ'],['b','Alt'],['cy','Orta Y'],['t','Üst']].forEach(function(a){h+='<button class="btn sm" data-act="align:'+a[0]+'">'+a[1]+'</button>';});
   h+='<button class="btn sm" data-act="dist:x">Eşit aralık X</button><button class="btn sm" data-act="dist:y">Eşit aralık Y</button><button class="btn sm" data-act="mirror:x">Ayna ↔</button><button class="btn sm" data-act="mirror:y">Ayna ↕</button></div><div class="grid2" style="margin-top:8px"><label class="f"><span>Dizi: sütun</span><input id="arNx" type="number" min="1" max="50" value="3"></label><label class="f"><span>satır</span><input id="arNy" type="number" min="1" max="50" value="2"></label><label class="f"><span>X boşluk <em>mm</em></span><input id="arGx" type="number" value="5"></label><label class="f"><span>Y boşluk <em>mm</em></span><input id="arGy" type="number" value="5"></label></div><div class="actions" style="margin-top:6px"><button class="btn sm" data-act="array">Diziyi oluştur</button>';
-  h+='</div></div>'+offsetSection()+inlaySection()+'<div class="actions"><button class="btn" data-act="dup">Çoğalt</button><button class="btn" data-act="rot90">90° döndür</button><button class="btn danger" data-act="del">Sil</button></div>';
+  h+='</div></div>';
+  if(!one)h+=boolSection(sel)+nestSection();
+  h+=offsetSection()+inlaySection();
+  h+='<div class="actions"><button class="btn" data-act="dup">Çoğalt</button><button class="btn" data-act="rot90">90° döndür</button><button class="btn danger" data-act="del">Sil</button></div>';
+  h+=shapeList('');
   return h;
 }
 
@@ -223,7 +228,7 @@ function faceAction(){
 function bitPickPart(){
   var u=ul(),h='<div><h3>Varsayılan bit</h3><div class="list" style="max-height:150px">';
   S.bits.forEach(function(x,i){h+='<button class="row" data-act="bit:'+i+'" aria-pressed="'+(i===S.bit)+'"><span class="nm">'+esc(x.name)+'</span><span class="chip">'+D(x.dia)+' '+u+'</span></button>';});
-  return h+'</div><div class="note" style="margin-top:6px">Şekil bazında farklı bit "Kesim" sekmesinde seçilir. Bit tanımları ⚙ Ayarlar → Takımlar ve hızlar altında.</div></div>';
+  return h+'</div><div class="note" style="margin-top:6px">Şekil bazında farklı bit, şekle dokununca açılan ayarlarda seçilir. Bit tanımları ⚙ Ayarlar → Takımlar ve hızlar altında.</div></div>';
 }
 function panelWork(){
   var w=S.work,u=ul(),b=bits();
@@ -249,8 +254,7 @@ function panelWset(){
   return '<div><h3>Birim</h3><div class="grid2"><label class="f"><span>Birim</span><select data-s="proj" data-p="unit" data-t="sel"><option value="mm"'+(S.unit==='mm'?' selected':'')+'>Milimetre</option><option value="in"'+(S.unit==='in'?' selected':'')+'>İnç</option></select></label><div></div></div></div>'+
     '<div><h3>Çalışma alanı</h3><div class="grid2">'+fld('Izgara','set','grid',D(s.grid),{unit:u})+'<div></div></div><div style="margin-top:8px">'+chk('Izgaraya yapış','set','snap',s.snap)+'</div></div>'+
     '<div><h3>Proje dosyası</h3><div class="actions"><button class="btn sm" data-act="exportproj">İndir (.json)</button><button class="btn sm" data-act="copyproj">Kopyala</button><button class="btn sm" data-act="importproj">Aç…</button></div>'+
-    '<div class="note" style="margin-top:6px">Değişiklikler bu tarayıcıda otomatik saklanır.</div></div>'+
-    panelBak();
+    '<div class="note" style="margin-top:6px">Değişiklikler bu tarayıcıda otomatik saklanır. Yedek ve görünüm ayarları Uygulama sekmesinde.</div></div>';
 }
 /* ---------- Malzeme ve kesim hızı kütüphanesi ---------- */
 var MATS=[

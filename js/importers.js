@@ -352,7 +352,7 @@ function traceSection(s){
     '<button data-act="mode:online" aria-pressed="'+(s.cut.type==='online')+'">Sadece çevre çizgisi (kazı)</button>'+
     '<button data-act="mode:pocket" aria-pressed="'+(s.cut.type==='pocket')+'">İçini oy</button>'+
     '<button data-act="mode:outside" aria-pressed="'+(s.cut.type==='outside')+'">Dışını kes</button></div>'+
-    '<div class="note" style="margin-top:6px">Koyu alanlar şekil olur. "Sadece çevre çizgisi" şeklin kenarını sığ bir çizgiyle kazır, içini oymaz. Derinliği Kesim sekmesinden ayarla. Açık zemin üzerine koyu çizim en iyi sonucu verir. Çok ayrıntı varsa sadeliği artır.</div></div>';
+    '<div class="note" style="margin-top:6px">Koyu alanlar şekil olur. "Sadece çevre çizgisi" şeklin kenarını sığ bir çizgiyle kazır, içini oymaz. Derinliği şekil ayarlarından ayarla. Açık zemin üzerine koyu çizim en iyi sonucu verir. Çok ayrıntı varsa sadeliği artır.</div></div>';
 }
 
 
@@ -392,7 +392,7 @@ function importRelief(file){
         var shp=newShape('rect',(S.work.w-sw)/2,(S.work.h-sh)/2,sw,sh,{name:'Resim kabartma',img:{w:w,h:h,b64:btoa(bin)}});
         shp.cut={type:'relief',depth:Math.min(1.5,S.work.t),tabs:false,tabN:4,tabW:3,tabH:1,spacing:0.3,invert:true,gamma:1,dir:'x'};
         S.shapes.push(shp);V.sel=[shp.id];V.page==='draw'||setPage('draw');V.tab='shape';changed(true);fit();
-        toast('Resim eklendi. Kesim sekmesinde derinlik ve satır aralığını ayarla. V-bit veya küre uçlu bit kullan.');
+        toast('Resim eklendi. Şekil ayarlarında derinlik ve satır aralığını ayarla. V-bit veya küre uçlu bit kullan.');
       }catch(err){toast(err.message||'Resim okunamadı.');}
     };
     img.src=rd.result;

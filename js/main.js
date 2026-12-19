@@ -56,12 +56,27 @@ function copyText(text,okMsg){
   try{navigator.clipboard.writeText(text).then(function(){toast(okMsg);},fallback);}catch(_){fallback();}
 }
 function panelBak(){
-  return '<div><h3>Ayarları yedekle</h3><div class="note">Uçlar ve hızlar, makine ve prob ayarları, genel işleme, PCB profili ve "Şablonlarım" tek dosyaya yazılır. Projen ve çizimlerin dosyaya girmez; onları "Çalışma alanı ve proje" sekmesinden ayrıca indirirsin.</div>'+
+  return '<div><h3>Ayarları yedekle</h3><div class="note">Uçlar ve hızlar, makine ve prob ayarları, genel işleme, PCB profili ve "Şablonlarım" tek dosyaya yazılır. Projen ve çizimlerin dosyaya girmez; onları Ayarlar → Proje sekmesinden ya da Proje menüsünden ayrıca indirirsin.</div>'+
     '<div class="actions" style="margin-top:8px"><button class="btn primary" data-act="setexport">Yedeği indir (.json)</button><button class="btn" data-act="setimport">Yedekten yükle…</button></div>'+
     '</div>'+
     '<div><h3>Varsayılana dön</h3><div class="note">Tüm ayarlar fabrika değerlerine döner (V-uç 60° / 0,1 mm, delik Ø0,9, kesim Ø3 mm vb.). Projen ve çizimlerin silinmez. Önce yedek almanı öneririm.</div>'+
     '<div class="actions" style="margin-top:8px"><button class="btn danger" data-act="setreset">Ayarları sıfırla</button></div></div>'+
     '<div><h3>Ayarlar nerede saklanıyor?</h3><div class="note">Ayarlar bu tarayıcıda, açtığın adrese bağlı olarak saklanır ('+esc(location.origin==='null'?'yerel dosya':location.origin)+'). Dosyayı başka tarayıcıda, başka profilde ya da başka adresten (ör. GitHub Pages) açarsan ayarlar sıfırdan başlar; yedeği oradan yükle.</div></div>';
+}
+function panelApp(){
+  var th=document.documentElement.dataset.theme||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),pl=isPortraitLayout();
+  return '<div><h3>Görünüm</h3>'+
+    '<div class="f"><span>Tema</span><div class="seg two"><button data-act="theme:light" aria-pressed="'+(th==='light')+'">Açık</button><button data-act="theme:dark" aria-pressed="'+(th==='dark')+'">Koyu</button></div></div>'+
+    '<div class="f" style="margin-top:8px"><span>Ekran düzeni</span><div class="seg two"><button data-act="layoutset:landscape" aria-pressed="'+(!pl)+'">▭ Yatay</button><button data-act="layoutset:portrait" aria-pressed="'+pl+'">▯ Dikey (15,6" portre)</button></div></div>'+
+    '<div style="margin-top:8px">'+chk('Çalışma alanında ölçüleri göster','set','dims',!!S.set.dims)+'</div>'+
+    '<div class="note" style="margin-top:6px">Yatay / dikey düzeni üst çubuktaki düğmeyle de değiştirebilirsin. Paneli ayırıcı çubuğu sürükleyerek büyütüp küçültebilirsin.</div></div>'+
+    '<div><h3>Menü düzeni</h3><div class="note">Panel gruplarının başındaki ⠿ tutamağıyla gruplar sürüklenip istediğin sıraya konur. Sıra bu tarayıcıda saklanır.</div>'+
+    '<div class="actions" style="margin-top:8px"><button class="btn sm" data-act="grpreset">Tüm menü sıralarını sıfırla</button></div></div>'+
+    panelBak();
+}
+function setLayout(m){
+  try{localStorage.setItem('talas-layout',m);}catch(e){}
+  applyLayout(m,true);renderPanel();
 }
 function settingsSnap(){
   var p=JSON.parse(JSON.stringify(S.pcb)),st=Object.assign({},S.set),tpl=null;
@@ -174,6 +189,11 @@ document.addEventListener('click',function(e){
     case 'selall':V.sel=S.shapes.map(function(q){return q.id;});render();renderPanel();break;
     case 'page':setPage(arg);break;
     case 'layout':toggleLayout();break;
+    case 'layoutset':setLayout(arg);break;
+    case 'theme':themeApply(arg);renderPanel();break;
+    case 'settings':toggleSettings();break;
+    case 'grpreset':V.order={};grpOrderSave();renderPanel();toast('Menü sıraları varsayılana döndü.');break;
+    case 'pickone':V.sel=[arg];render();renderPanel();break;
     case 'gotab':{var gi=arg.indexOf(':');if(gi>0)pcbGoTab(arg.slice(0,gi),arg.slice(gi+1));else{V.tab=arg;V.tabs[V.page]=arg;renderPanel();}break;}
     case 'speed':V.speed=+arg;renderPanel();break;
     case 'rewind':stopPlay();V.simN=1;var rr=$('#simRange');if(rr)rr.value=0;renderPv();break;
@@ -186,7 +206,7 @@ document.addEventListener('click',function(e){
     case 'matapply':{
       var mm=MATS.filter(function(x){return x.id===(S.set.mat||'mdf');})[0]||MATS[2],pr2=matParams(mm,bits(),S.set.flutes||2,S.set.maxFeed||1200);
       checkpoint();Object.assign(bits(),pr2);changed(true);toast('"'+mm.n+'" değerleri uygulandı. İlk denemeyi havada yap.');break;}
-    case 'face':checkpoint();faceAction();changed(true);toast('Yüzey düzeltme eklendi. Kesim sayfasında bit ve pas derinliğini kontrol et.');break;
+    case 'face':checkpoint();faceAction();changed(true);toast('Yüzey düzeltme eklendi. Şekil ayarlarında bit ve pas derinliğini kontrol et.');break;
     case 'faceoff':checkpoint();S.shapes=S.shapes.filter(function(q){return !q.face;});V.sel=V.sel.filter(function(id){return !!byId(id);});changed(true);break;
     case 'inlay':checkpoint();if(inlayAction())changed(true);break;
     case 'tpl':openTpl();break;
@@ -330,8 +350,8 @@ function toggleLayout(){
   var bar=$('#menubar');if(!bar)return;var openB=null;
   function close(){if(openB){openB.setAttribute('aria-expanded','false');openB.nextElementSibling.hidden=true;openB=null;}}
   function open(b){close();b.setAttribute('aria-expanded','true');b.nextElementSibling.hidden=false;openB=b;}
-  bar.addEventListener('click',function(e){var b=e.target.closest('.mb');if(b){if(openB===b)close();else open(b);return;}if(e.target.closest('.mi'))close();});
-  bar.addEventListener('mouseover',function(e){var b=e.target.closest('.mb');if(b&&openB&&b!==openB)open(b);});
+  bar.addEventListener('click',function(e){var b=e.target.closest('.mb[aria-haspopup]');if(b){if(openB===b)close();else open(b);return;}if(e.target.closest('.mi')||e.target.closest('.mb-set'))close();});
+  bar.addEventListener('mouseover',function(e){var b=e.target.closest('.mb[aria-haspopup]');if(b&&openB&&b!==openB)open(b);});
   document.addEventListener('click',function(e){if(!e.target.closest('#menubar'))close();});
   document.addEventListener('keydown',function(e){if(e.key==='Escape')close();});
   mChip();

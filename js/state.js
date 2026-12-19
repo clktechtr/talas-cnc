@@ -74,8 +74,8 @@ function sn(v){var g=S.set.grid;return S.set.snap&&g>0?Math.round(v/g)*g:v;}
 
 
 /* ---------- Sayfalar ---------- */
-var PAGES={draw:[['shape','Şekil'],['cut','Kesim'],['work','Malzeme']],cam:[['bit','Takımlar'],['mset','Makine'],['wset','Proje']],sim:[['sim','Önizleme']],mach:[['mach','Bağlan'],['gcode','Çalıştır'],['probe','Z-Probe']]};
-var PAGES_PCB={draw:[['pfile','Kart'],['pplace','Yerleşim'],['pjob','İşler']],cam:[['ptool','Takımlar'],['pmach','Makine'],['bak','Proje']],mach:[['mach','Bağlan'],['gcode','Çalıştır'],['probe','Z-Probe']]};
+var PAGES={draw:[['shape','Şekil ve kesim'],['work','Malzeme']],cam:[['bit','Takımlar'],['mset','Makine'],['wset','Proje'],['app','Uygulama']],sim:[['sim','Önizleme']],mach:[['mach','Bağlan'],['gcode','Çalıştır'],['probe','Z-Probe']]};
+var PAGES_PCB={draw:[['pfile','Kart'],['pplace','Yerleşim'],['pjob','İşler']],cam:[['ptool','Takımlar'],['pmach','Makine'],['app','Uygulama']],mach:[['mach','Bağlan'],['gcode','Çalıştır'],['probe','Z-Probe']]};
 function pagesFor(pg){return (V.mode==='pcb'&&PAGES_PCB[pg])||PAGES[pg];}
 function inPcb(){return V.mode==='pcb'&&(V.page==='draw'||V.page==='cam');}
 function svw(){return V.pv&&V.page==='sim'?V.view:'path';}
@@ -85,12 +85,13 @@ function renderPages(){
   var NM=V.mode==='pcb'?{draw:'Kart',cam:'Ayarlar',sim:'Önizle',mach:'Kazı'}:{draw:'Çizim',cam:'Ayarlar',sim:'Önizle',mach:'Kes'};['draw','cam','sim','mach'].forEach(function(k){var sp=$('#pages [data-act="page:'+k+'"] span');if(sp)sp.textContent=NM[k];});
   var NUM={draw:'1',sim:'2',mach:'3',cam:'⚙'};
   ['draw','cam','sim','mach'].forEach(function(k){var bb=$('#pages [data-act="page:'+k+'"]');if(bb){var bq=bb.querySelector('b');if(bq)bq.textContent=NUM[k];bb.style.order='';bb.style.display=k==='cam'?'none':'';}});
-  var gs=$('#bSettings');if(gs){gs.style.display='';gs.setAttribute('aria-pressed',String(V.page==='cam'));}
+  var gs=$('#bSettings');if(gs){gs.setAttribute('aria-pressed',String(V.page==='cam'));gs.title=V.page==='cam'?'Ayarlardan çık':'Ayarlar: takımlar, makine, proje, görünüm, yedek';}
   $$('#modeSeg [data-act]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.act==='appmode:'+(V.mode||'draw')?'true':'false');});
 }
+function toggleSettings(){setPage(V.page==='cam'?(V.backPage&&V.backPage!=='cam'&&pagesFor(V.backPage)?V.backPage:'draw'):'cam');}
 function setPage(pg){
   if(!pagesFor(pg)||pg===V.page)return;
-  stopPlay();V.pcbShow=false;V.tabs[V.page]=V.tab;V.page=pg;
+  stopPlay();V.pcbShow=false;V.tabs[V.page]=V.tab;if(pg==='cam'&&V.page!=='cam')V.backPage=V.page;V.page=pg;
   V.tab=pagesFor(pg).some(function(x){return x[0]===V.tabs[pg];})?V.tabs[pg]:pagesFor(pg)[0][0];
   if(pg!=='draw'){setTool('select');V.meas=null;}
   V.pv=(pg==='sim'||pg==='mach');V.view=pg==='sim'?V.simView:'path';V.simN=null;
@@ -124,6 +125,7 @@ function grpHint(t){
 }
 function grpDefaultOpen(t){
   if(GRP_SHARED.test(t))return V.mode==='pcb'?!PM:true;
+  if(/^Şekiller/.test(t))return !(V.sel&&V.sel.length);
   if(/^PDF/.test(t))return !!PDFS;
   if(V.mode==='pcb'&&/^Genel/.test(t))return false;
   return !GRP_CLOSED.test(t);
@@ -221,8 +223,8 @@ function pcbEmptyHint(){
 }
 function renderPanel(){
   renderTabs();
-  var body=$('#panelBody'),t=V.tab,pkey=(V.mode||'draw')+'|'+V.page+'|'+t;
-  body.innerHTML=(V.mode==='pcb'&&(t==='sim'||t==='gcode')?pcbStageBar():'')+(/^p(file|place|tool|job|mach)$/.test(t)?panelPcb(t):t==='shape'?panelShape():t==='cut'?panelCut():t==='gset'?panelGset():t==='mset'?panelMset():t==='wset'?panelWset():t==='bak'?panelBak():t==='sim'?panelSim():t==='work'?panelWork():t==='bit'?panelBit():t==='gcode'?panelRun():t==='probe'?panelProbe():t==='cal'?panelCal():panelMach());
+  var body=$('#panelBody'),t=V.tab,pkey=(V.mode||'draw')+'|'+V.page+'|'+t+(t==='shape'?'|'+V.sel.join(','):'');
+  body.innerHTML=(V.mode==='pcb'&&(t==='sim'||t==='gcode')?pcbStageBar():'')+(/^p(file|place|tool|job|mach)$/.test(t)?panelPcb(t):t==='shape'?panelShape():t==='app'?panelApp():t==='gset'?panelGset():t==='mset'?panelMset():t==='wset'?panelWset():t==='bak'?panelBak():t==='sim'?panelSim():t==='work'?panelWork():t==='bit'?panelBit():t==='gcode'?panelRun():t==='probe'?panelProbe():t==='cal'?panelCal():panelMach());
   if(V._lastPanel!==pkey){body.scrollTop=0;V._lastPanel=pkey;}
   groupify(body);
   (function(){

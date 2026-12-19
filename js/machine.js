@@ -48,7 +48,7 @@ function menuAction(arg){
     var rows=[['V','Seç'],['R','Dikdörtgen'],['E','Daire / elips'],['P','Çokgen'],['T','Metin'],['L','Çizgi'],['X','Buda'],['N','Düğüm düzenle'],['Ctrl+Z','Geri al'],['Ctrl+Y','İleri al'],['Ctrl+O','Proje aç']];
     pcbAsk('Klavye kısayolları','<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 16px">'+rows.map(function(r){return '<kbd style="font:500 12px var(--mono)">'+r[0]+'</kbd><span>'+r[1]+'</span>';}).join('')+'</div>','Kapat');
   }
-  else if(arg==='about')pcbAsk('Talaş hakkında','Çizim ve PCB (Gerber) işlerini hazırlayıp GRBL tabanlı CNC makineye gönderen araç. Proje ve ayarlar bu tarayıcıda saklanır; ayarları Dosya menüsünden yedekleyebilirsin.','Kapat');
+  else if(arg==='about')pcbAsk('Talaş hakkında','Çizim ve PCB (Gerber) işlerini hazırlayıp GRBL tabanlı CNC makineye gönderen araç. Proje ve ayarlar bu tarayıcıda saklanır; ayarları Ayarlar → Uygulama sekmesinden yedekleyebilirsin.','Kapat');
 }
 function mRefresh(){
   mChip();mPre();

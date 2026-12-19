@@ -836,6 +836,7 @@ svg.addEventListener('pointerdown',function(e){
     if(s2){
       if(e.shiftKey)toggleSel(s2.id);
       else if(V.sel.indexOf(s2.id)<0)V.sel=grpIds(s2.id);
+      if(V.page==='draw'&&V.mode!=='pcb'&&V.sel.length&&V.tab!=='shape'){V.tab='shape';V.tabs.draw='shape';}
       if(V.sel.length&&V.page==='draw'){
         checkpoint();
         V.drag={kind:'move',start:p,orig:selShapes().map(function(q){return {id:q.id,x:q.x,y:q.y};}),moved:false};

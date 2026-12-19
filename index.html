@@ -31,19 +31,14 @@
           <div class="mgrp">Görünüm</div>
           <button class="mi" role="menuitem" data-act="fit"><span>Görünümü sığdır</span></button>
           <button class="mi" role="menuitem" data-only="draw" data-act="dims"><span>Ölçüleri göster / gizle</span></button>
-          <button class="mi" role="menuitem" data-act="layout"><span>Dikey / yatay ekran</span></button>
-          <button class="mi" role="menuitem" data-act="mn:theme"><span>Açık / koyu tema</span></button>
           <div class="msep"></div>
-          <div class="mgrp">Araçlar</div>
-          <button class="mi" role="menuitem" data-act="setexport"><span>Ayarları yedekle (.json)</span></button>
-          <button class="mi" role="menuitem" data-act="setimport"><span>Yedekten yükle…</span></button>
-          <button class="mi" role="menuitem" data-act="mn:cal"><span>Makine kalibrasyonu</span></button>
           <button class="mi danger" role="menuitem" data-act="stop"><span>Acil durdur</span></button>
           <div class="msep"></div>
           <button class="mi" role="menuitem" data-act="mn:keys"><span>Klavye kısayolları</span></button>
           <button class="mi" role="menuitem" data-act="mn:about"><span>Talaş hakkında</span></button>
         </div>
       </div>
+      <button class="mb mb-set" id="bSettings" data-act="settings" title="Ayarlar: takımlar, makine, proje, görünüm, yedek" aria-pressed="false"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg><span>Ayarlar</span></button>
     </nav>
     <div class="brand"><i></i>Talaş</div>
     <input id="projName" aria-label="Proje adı" value="Örnek proje" maxlength="60">
@@ -60,7 +55,6 @@
       <button class="btn dd" hidden style="display:none" data-act="dims" id="bDims" aria-pressed="true" title="Ölçüleri göster/gizle">Ölçüler</button>
       <button class="mchip" id="mChip" data-act="mn:conn" title="Makine bağlı değil: Bağlantı sekmesini aç"><i></i><span>Bağlı değil</span></button>
       <button class="btn" id="bLayout" data-act="layout" aria-pressed="false" title="Dikey / yatay ekran düzeni">▯ Dikey</button>
-      <button class="btn" id="bSettings" data-act="page:cam" title="Ayarlar" aria-pressed="false">⚙ Ayarlar</button>
     </div>
   </header>
 

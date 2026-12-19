@@ -413,3 +413,10 @@ body{padding-left:0;padding-right:0}
     grid-column:1/-1;
   }
 }
+
+/* Ayarlar düğmesi menü çubuğunda */
+.mb.mb-set{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 11px;border:1px solid var(--chrome-line);white-space:nowrap;font-size:13px;margin-left:4px}
+.mb.mb-set svg{flex:none}
+.mb.mb-set[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.menubar{align-items:center}
+@media (max-width:560px){.mb.mb-set span{display:none}.mb.mb-set{padding:0 9px}}
