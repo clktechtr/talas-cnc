@@ -206,7 +206,10 @@ function pcbQuickCard(){
     +'<div class="seg five" style="margin:6px 0"><button data-act="pcbrot:-90">↺ 90°</button><button data-act="pcbrot:90">↻ 90°</button><button data-act="pcbrot:180">180°</button><button data-act="pcbrot:fit">Uzun kenar X</button><button data-act="pcbrot:0">Sıfırla</button></div>'
     +(both?'<div class="seg" style="margin:6px 0">'+sb('bottom','Alt yüz')+sb('top','Üst yüz')+sb('both','Çift yüz')+'</div>':'<div style="margin:3px 0"><b>Yüz:</b> tek yüz ('+(u.bottom?'alt':'üst')+')</div>')
     +'<div class="note" style="margin:6px 0">Uç: <b>V '+P.iso.angle+'° / '+P.iso.tip+' mm</b> · derinlik <b>'+P.iso.depth+' mm</b> · <b>'+P.iso.passes+' paso</b> (örtüşme %'+P.iso.overlap+') · kütük <b>'+P.thick+' mm</b> · köprü <b>'+P.mill.tabN+'</b> adet. <button class="btn sm" data-act="gotab:cam:ptool" style="margin-top:4px">⚙ Uç ve kesim ayarları</button></div>'
-    +'<div style="margin-top:6px">'+pcc('Delikleri aç','use.holes',u.holes)+pcc('Kart kenarını kes','use.outline',u.outline)+pcc('Kırılma köprüleri bırak','mill.tabs',P.mill.tabs)+'<button class="btn sm" data-act="pcbtab:edit" style="margin-top:4px">Köprüleri haritada düzenle</button></div>'
+    +'<div style="margin:8px 0 2px"><b>Kütük:</b> '+L.W.toFixed(1)+' × '+L.H.toFixed(1)+' mm</div>'
+    +'<div class="grid2">'+pf('Kütük kalınlığı','thick',P.thick,{unit:'mm',min:0.2,step:0.1})+'<div></div>'+fld('Tablada soldan (X)','wpos','x',D(S.wpos.x),{unit:'mm'})+fld('Tablada alttan (Y)','wpos','y',D(S.wpos.y),{unit:'mm'})+'</div>'
+    +'<div class="actions" style="margin-top:6px"><button class="btn sm" data-act="wcorner">Sol alt köşeye yapıştır</button><button class="btn sm" data-act="wcenter">Tablaya ortala</button></div>'
+    +'<div style="margin-top:8px">'+pcc('Delikleri aç','use.holes',u.holes)+pcc('Kart kenarını kes','use.outline',u.outline)+pcc('Kırılma köprüleri bırak','mill.tabs',P.mill.tabs)+'<button class="btn sm" data-act="pcbtab:edit" style="margin-top:4px">Köprüleri haritada düzenle</button></div>'
     +'<div class="actions" style="margin-top:8px"><button class="btn primary" data-act="pcbquick:send">Makineye gönder</button><button class="btn" data-act="pcbquick:sim">Simülasyona gönder</button></div></div>';
 }
 function pcbShowPath(){

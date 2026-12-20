@@ -280,9 +280,17 @@ async function zProbe(opts){
     var wantHm=await askHeightMapDialog(label,z0Set,safeZ);
     if(wantHm){
       var h0=S.hm;
-      await probeMap({silentRemove:true});
-      await pcbWaitIdle();
-      mapped=!!(S.hm&&S.hm!==h0);
+      for(var tr=0;tr<3&&!mapped&&!M.stopReq;tr++){
+        var okm=await probeMap({silentRemove:true});
+        await pcbWaitIdle();
+        mapped=!!(okm&&S.hm&&S.hm!==h0);
+        if(mapped||M.stopReq)break;
+        /* Haritalama başlamadı: ucu yalnızca YUKARI kaldır (plaka altında kalmış olabilir), sonra nedenini göster */
+        await probeLiftUp(3);
+        var again=await pcbAsk('Height Mapping başlamadı',
+          '<div class="pwwarn"><b>Yükseklik haritası yapılmadı.</b> '+esc(M.hmWhy||'Tarama tamamlanamadı.')+'</div><div>Uç yukarı kaldırıldı. Prob plakasını ucun altından <b>çıkar</b>, klipsin bakır yüzeye bağlı olduğunu kontrol et, sonra tekrar dene.</div>','Tekrar dene');
+        if(!again)break;
+      }
       if(mapped&&V.mode==='pcb'&&PM&&pcbCur()){
         var st=pcbCur();
         if(st&&PHMS[st.def.side])pcbHmSave(PHMS[st.def.side]);
@@ -290,10 +298,12 @@ async function zProbe(opts){
       if(!mapped&&!M.stopReq)toast('Yükseklik haritası tamamlanamadı.');
       await askProbeRemove(mapped,safeZ,label);
     }else{
+      /* Uç plakanın üstünde (Z = plaka kalınlığı): güvenli Z daha alçaksa aşağı inme, yalnızca yukarı çık */
+      var zNow=M.wpos?M.wpos[2]:0,zUp=Math.max(safeZ,zNow);
       await sendCmd('G90');
-      await sendCmd('G0 Z'+fnum(safeZ));
+      await sendCmd('G0 Z'+fnum(zUp));
       await pcbWaitIdle();
-      await askProbeRemove(false,safeZ,label);
+      await askProbeRemove(false,zUp,label);
     }
   }
   return {ok:true,z0Set:z0Set,mapped:mapped};
@@ -335,9 +345,10 @@ function pcbHmSave(hm){try{localStorage.setItem('talasHm',JSON.stringify({sig:pc
 function pcbHmLoad(){try{var o=JSON.parse(localStorage.getItem('talasHm')||'null');if(o&&o.sig===pcbHmSig()&&Date.now()-o.t<12*3600e3&&o.hm&&o.hm.z)return o;}catch(e){}return null;}
 async function probeMap(opts){
   opts=opts||{};
-  probeFix();
-  if(!needConn()||M.busy)return false;
-  if(probePinBusy())return false;
+  probeFix();M.hmWhy='';
+  if(!needConn()){M.hmWhy='Makine bağlı değil.';return false;}
+  if(M.busy){M.hmWhy='Makine başka bir işle meşgul.';return false;}
+  if(probePinBusy()){M.hmWhy='Prob girişi temas gösteriyor: uç plakaya ya da bakıra değiyor veya klips kısa devre yapıyor.';return false;}
   await mUnlockIfProbeAlarm();
   var C=S.hmcfg,gr=activeHmGrid(),ax=gr.x0,ay=gr.y0,aw=gr.w,ah=gr.h,nx=gr.nx,ny=gr.ny;
   var safeZ=getSafeZ();
@@ -378,7 +389,7 @@ async function probeMap(opts){
     await runLines(['G90','G0 Z'+fnum(safeZ),'G0 X0 Y0']);
     await pcbWaitIdle();
   }catch(e){
-    toast(e.message);
+    toast(e.message);M.hmWhy=e.message;
     M.busy=false;
     await probeRecoverHm(safeZ);
   }
@@ -387,6 +398,9 @@ async function probeMap(opts){
     await askProbeRemove(true,safeZ);
   }
   return ok;
+}
+async function probeLiftUp(mm){
+  try{await mUnlockIfProbeAlarm();M.err=null;await runLines(['G91','G0 Z'+fnum(mm),'G90']);await pcbWaitIdle();await pcbSleep(500);}catch(e){}
 }
 async function probeRecoverHm(safeZ){
   try{

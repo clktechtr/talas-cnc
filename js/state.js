@@ -18,7 +18,7 @@ function defaultBits(){return [
   {name:'Parmak freze 2 mm',dia:2,feed:600,plunge:200,stepdown:0.6,stepover:40,rpm:10000},
   {name:'Parmak freze 1 mm',dia:1,feed:400,plunge:150,stepdown:0.3,stepover:40,rpm:10000}
 ];}
-function defExtra(){return {table:{w:400,h:300,z:60},wpos:{x:50,y:50},hm:null,probe:{thick:20,feed:40,depth:30,retract:5},hmcfg:{nx:5,ny:4,depth:3,clear:3,feed:40,step:10}};}
+function defExtra(){return {table:{w:400,h:300,z:60},wpos:{x:0,y:0},hm:null,probe:{thick:20,feed:40,depth:30,retract:5},hmcfg:{nx:5,ny:4,depth:3,clear:3,feed:40,step:10}};}
 function cut(type,depth,tabs){return {type:type,depth:depth,tabs:!!tabs,tabN:4,tabW:5,tabH:2};}
 function sampleDoc(){
   uidN=1;

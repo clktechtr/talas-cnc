@@ -423,7 +423,7 @@ function pcbApply(){
   var st=PM?pcbCur():null,P=S.pcb;
   var base=JSON.parse(DRAWSNAP||snapshot());
   S.unit='mm';S.hm=st?(PHMS[st.def.side]||null):null;
-  if(!P.wpos||typeof P.wpos.x!=='number'){var Lw=pcbLayout();P.wpos={x:Math.max(0,+((S.table.w-Lw.W)/2).toFixed(1)),y:Math.max(0,+((S.table.h-Lw.H)/2).toFixed(1))};}
+  if(!P.wpos||typeof P.wpos.x!=='number'){P.wpos={x:0,y:0};}
   S.wpos=P.wpos;
   S.set=Object.assign({},base.set,{entry:'plunge',rampAngle:3,lead:false,arcs:S.set&&S.set.arcs!==undefined?S.set.arcs:(base.set.arcs!==false),safeZ:P.safeZ,useHm:!!(P.useHm&&S.hm)});
   if(st&&st.gen){
