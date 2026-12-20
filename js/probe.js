@@ -101,7 +101,7 @@ function activeHmGrid(){
   if(V.mode==='pcb'&&PM&&pcbCur())return pcbHmGrid();
   return drawHmGrid();
 }
-function askProbeConnect(label,safeZ){
+function askProbeConnect(label,safeZ,xyDef){
   var ti=(label?label+' · ':'')+'Prob bağlantı uyarısı';
   var body='<div class="pwwarn"><b>Dikkat:</b> Z-probe başlatılmadan önce prob bağlantılarını kontrol et.</div>'+
     '<ol class="steps"><li>Timsah klipsini <b>uca</b> (çıplak metal kısım) tak.</li><li>Prob kablosunu <b>GRBL prob girişine</b> bağla.</li><li>Prob plakasını veya kütüğü <b>X0 Y0</b> noktasına yerleştir; uç şu an <b>değmesin</b>.</li></ol>'+
@@ -109,7 +109,9 @@ function askProbeConnect(label,safeZ){
     '<div class="note">Test: ucu elinle plakaya dokundur, gösterge "TEMAS VAR" olmalı. Değişmiyorsa kabloyu veya $6 ayarını kontrol et.</div>'+
     wzCK('pwP1','Klips uca takılı')+
     wzCK('pwP2','Prob kablosu GRBL prob girişine bağlı')+
-    wzCK('pwP3','Plaka / yüzey hazır, uç şu an değmiyor');
+    wzCK('pwP3','Plaka / yüzey hazır, uç şu an değmiyor')+
+    '<div class="pwbit" style="margin-top:8px"><b>X / Y sıfırı</b><br><span id="pwPos">Konum: bekleniyor</span><br><small>Uç kütüğün sol alt köşesindeyse aşağıyı işaretle; probe öncesi X0 Y0 olarak ayarlanır.</small></div>'+
+    '<label class="chk pwchk"><input type="checkbox" id="pwxy"'+(xyDef?' checked':'')+'>Şu anki X ve Y konumunu <b>X0 Y0</b> yap (uç kütüğün sol alt köşesinde)</label>';
   var p=pcbAsk(ti,body,'Probu bağladım, başlat',[{label:'X0 Y0\'a git',fn:function(){runLines(['G21','G90','G0 Z'+fnum(safeZ),'G0 X0 Y0']);}}]);
   mPre();
   return p;
@@ -243,8 +245,11 @@ async function zProbe(opts){
   if(!needConn()||M.busy)return {ok:false};
   var safeZ=getSafeZ(),label=opts.label||'';
   if(!opts.skipConnWarn){
-    var connOk=await askProbeConnect(label,safeZ);
+    var connOk=await askProbeConnect(label,safeZ,!!opts.xyDef);
     if(!connOk)return {ok:false,aborted:true};
+    if(PW.chk&&PW.chk.pwxy){
+      if(await sendCmd('G54')&&await sendCmd('G10 L20 P1 X0 Y0')){wcoApply([0,0,null]);toast('X ve Y sıfırı bu konumda ayarlandı.');}
+    }
   }
   if(probePinBusy())return {ok:false};
   M.busy=true;var P=S.probe,perr=null,z1=null,z2=null,hit1=false,hit2=false,zStart=M.mpos?M.mpos[2]:null,failed=false;
@@ -281,7 +286,10 @@ async function zProbe(opts){
     await sendCmd('G90');await sendCmd('G0 Z'+fnum(lift));await pcbWaitIdle();await pcbSleep(500);
   }
   // Z sıfırlama penceresi kapanınca Height Mapping sor (skipHmAsk yoksa)
-  if(!opts.skipHmAsk){
+  if(opts.skipHmAsk){
+    /* HM istenmeyen durum (uç değişimi, kayıtlı harita): uç zaten kaldırıldı; probu sökmeyi hatırlat */
+    await askProbeRemove(false,Math.max(safeZ,M.wpos?M.wpos[2]:0),label);
+  }else{
     var wantHm=await askHeightMapDialog(label,z0Set,safeZ);
     if(wantHm){
       var h0=S.hm;

@@ -107,11 +107,17 @@ async function pcbWizStep(steps,i){
   else{
     await runLines(['G21','G90','M5','G0 Z'+fnum(tcz)]);await pcbWaitIdle();
     if(bad())return fail(M.err||'Bağlantı yok.');
+    var isoFirst=!!s.iso&&s.k===0;
     var ii=P.iso,inf=s.iso?'<br><small>V-uç: '+ii.angle+'° açı, '+ii.tip+' mm uç kalınlığı, kazıma derinliği '+ii.depth+' mm</small>':'';
     ok=await G('Ucu tak','Mil durdu, Z <b>'+tcz+' mm</b> yukarıda.<div class="pwbit">Takılacak uç:<br><b>'+esc(s.bit)+'</b>'+inf+(prev?'<br><small>Önceki uç: '+esc(prev.bit)+'</small>':'')+'</div>'+CK('pwB1','<b>'+esc(s.bit)+'</b> ucunu taktım')+CK('pwB2','Uç kovana tam oturdu ve iyice sıkıldı'),'Onayla, devam');
     if(!ok)return false;
-    var isoFirst=!!s.iso&&s.k===0,saved=isoFirst?pcbHmLoad():null;
-    ok=await G('Z probe ve yükseklik haritası','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.'+RD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm) → harita sorusu → probu sök.',true,false)+(saved?RD('hmsaved','Z probe + kayıtlı harita','Kayıt: '+new Date(saved.t).toLocaleString('tr-TR')+'. Kütüğü yerinden oynatmadıysan haritayı yeniden taramaz.',false,false):'')+RD('none','Probe yapma','Mevcut Z0 aynen kalır. Uç boyu aynı değilse seçme.',false,false),'Seç ve devam');
+    var saved=isoFirst?pcbHmLoad():null;
+    var askHm=isoFirst;
+    ok=await G(askHm?'Z probe ve yükseklik haritası':'Z probe (yeni uç)',
+      'Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. '+(askHm?'Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.':'<b>Uç değişti, her ucun boyu farklıdır: Z0 yeniden ölçülmeli.</b> Yükseklik haritası bu aşamada tekrar çıkarılmaz'+(P.useHm&&PHMS[s.side]?' (bu yüzün haritası zaten var ve G-code\'a uygulanıyor).':'.'))+
+      (prev?'':RD('none','Probe yapma','Mevcut Z0 aynen kalır (Z-Probe sekmesinde ayarladıysan). Uç boyu aynı değilse seçme.',false,false))+
+      RD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(askHm?' → harita sorusu':'')+' → probu sök.',true,false)+
+      (saved?RD('hmsaved','Z probe + kayıtlı harita','Kayıt: '+new Date(saved.t).toLocaleString('tr-TR')+'. Kütüğü yerinden oynatmadıysan haritayı yeniden taramaz.',false,false):''),'Seç ve devam');
     if(!ok)return false;
     var mode=(PW.chk&&PW.chk.pwmode)||'z',useSaved=mode==='hmsaved'&&!!saved;
     if(s.iso){if(useSaved){P.useHm=true;PHMS[s.side]=JSON.parse(JSON.stringify(saved.hm));}else if(mode==='none'&&s.k===0){P.useHm=false;}PCBG=null;pcbSave();}
@@ -119,19 +125,18 @@ async function pcbWizStep(steps,i){
       var prRes=null;
       for(;;){
         M.err=null;M.prb=null;
-        prRes=await zProbe({label:label,skipHmAsk:useSaved});
+        prRes=await zProbe({label:label,skipHmAsk:useSaved||!isoFirst,xyDef:!prev&&PW.i===0});
         if(prRes&&prRes.aborted)return false;
         if(prRes&&prRes.ok)break;
         var again=await pcbAsk('Z probe başarısız',esc(M.err||'Prob temas bulamadı.')+'<br>Klips, kablo ve plakayı kontrol et.','Tekrar dene');
         if(!again)return false;M.err=null;
       }
       if(useSaved){
-        await sendCmd('G90');await sendCmd('G0 Z'+fnum(getSafeZ()));await pcbWaitIdle();
-        await askProbeRemove(false,getSafeZ(),label);
+        /* uç yukarı kaldırıldı ve prob söktürüldü (zProbe içinde) */
       }else if(s.iso&&prRes.mapped){
         mode='hm';P.useHm=true;pcbSave();
         toast('Yükseklik haritası ('+(s.side==='top'?'üst':'alt')+' yüz) hazır.');
-      }else if(s.iso&&s.k===0&&!useSaved){
+      }else if(isoFirst&&!useSaved){
         P.useHm=false;PCBG=null;pcbSave();
       }
     }
@@ -183,7 +188,7 @@ async function pcbAlignCheck(){
     return true;
   }
 }
-async function pcbPreflight(steps){
+function pcbPfData(steps){
   var P=S.pcb,M=PM.r,used={},W=[],R=[],L=pcbLayout();
   steps.forEach(function(s){used[s.sid]=1;});
   (L.warn||[]).concat(M.notes||[]).forEach(function(w){if(W.indexOf(w)<0)W.push(w);});
@@ -196,11 +201,30 @@ async function pcbPreflight(steps){
   R.push([true,'Delik / oluk',M.holes.length+' delik, '+M.slots.length+' oluk']);
   R.push([true,'Yüz',pcbTwo()?'çift yüz, hizalama delikli':'tek yüz ('+(P.use.bottom?'alt':'üst')+')']);
   if(P.use.outline)R.push([!!P.mill.tabs&&(P.mill.tabAuto!==false||tp>0),'Köprüler',!P.mill.tabs?'yok, kart kesimde serbest kalır':P.mill.tabAuto===false?tp+' köprü (elle)':P.mill.tabN+' köprü (otomatik)']);
-  R.push([true,'Yükseklik haritası',P.useHm?'açık':'kapalı']);
+  R.push([true,'Yükseklik haritası',P.useHm?'açık (Z probe sırasında çıkarılır)':'kapalı']);
+  var dr=PM._drc&&PM._drc.key===pcbDrcKey()?PM._drc:null;
+  if(!dr){try{dr=PM._drc=pcbDrcRun();}catch(e){dr=null;}}
+  if(dr){
+    var sm=dr.total?Object.keys(DRCK).filter(function(k){return dr.cnt[k];}).map(function(k){return DRCK[k]+': '+dr.cnt[k];}).join(', '):'';
+    R.push([!dr.total,'Kart kontrolü (DRC)',dr.total?dr.total+' sorun ('+sm+'). Kısa devre, kopuk iz veya kırık uç riski; Kart sayfası → İşler ve kontrol sekmesinde haritada görünür':'sorun yok']);
+  }
+  return {R:R,W:W,sig:JSON.stringify([R,W])};
+}
+/* Ön kontrol listesi: kart yüklenince bir kez gösterilir, sihirbaz başında yalnızca içerik değiştiyse tekrar sorulur */
+async function pcbPreflight(steps,early){
+  var d=pcbPfData(steps),R=d.R,W=d.W;
   var bad=W.length>0||R.some(function(r){return !r[0];});
-  var body=R.map(function(r){return '<div class="chk" style="cursor:default"><b style="color:var(--'+(r[0]?'ok':'danger')+')">'+(r[0]?'✓':'✕')+'</b><span><b>'+r[1]+'</b> · '+esc(r[2])+'</span></div>';}).join('')+(W.length?'<div class="warn" style="margin-top:8px"><b>'+W.length+' uyarı</b><ul style="margin:6px 0 0 18px">'+W.map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>':'')+(bad?wzCK('pwW1','Yukarıdakileri okudum, bu şekilde devam etmek istiyorum'):'');
-  var okq=await pcbAsk('İş öncesi kontrol listesi',body,'Devam');
+  var body=(early?'<div class="note" style="margin-bottom:6px">Kartı kontrol ettim. Sorun varsa şimdi düzelt; kazımaya geçince tekrar sorulmaz.</div>':'')+R.map(function(r){return '<div class="chk" style="cursor:default"><b style="color:var(--'+(r[0]?'ok':'danger')+')">'+(r[0]?'✓':'✕')+'</b><span><b>'+r[1]+'</b> · '+esc(r[2])+'</span></div>';}).join('')+(W.length?'<div class="warn" style="margin-top:8px"><b>'+W.length+' uyarı</b><ul style="margin:6px 0 0 18px">'+W.map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>':'')+(bad?wzCK('pwW1','Yukarıdakileri okudum, bu şekilde devam etmek istiyorum'):'');
+  var okq=await pcbAsk(early?'Kart ön kontrolü':'İş öncesi kontrol listesi',body,early?'Tamam':'Devam');
+  if(okq)PM._pfAck=d.sig;
   return okq;
+}
+async function pcbEarlyCheck(){
+  try{
+    if(!PM||PW.run||PW.dlg||V.mode!=='pcb')return;
+    var steps=pcbWizSteps();if(!steps.length)return;
+    await pcbPreflight(steps,true);
+  }catch(e){}
 }
 async function pcbWizStart(){
   if(PW.run){toast('İş akışı zaten çalışıyor.');return;}
@@ -208,16 +232,7 @@ async function pcbWizStart(){
   var rdy=mReady();if(rdy){toast(rdy);return;}
   var steps=pcbWizSteps();if(!steps.length){toast('Çalıştırılacak PCB işlemi yok.');return;}
   if(S.pcb.use.outline&&PM&&!PM.r.outline.length&&!S.pcb.rectOutline){var go=await pcbAsk('Kart kenarı bulunamadı','Gerber\'da kapalı bir kart kenarı (outline) çizgisi yok; <b>kenar kesimi yapılmayacak</b>. Dosya rolünü 1. sayfadan elle seçebilir veya "bakır sınırı + 2 mm dikdörtgen" seçeneğini açabilirsin.','Yine de devam');if(!go)return;}
-  if(PW.i===0&&PM&&PM.r){
-    var dr=PM._drc&&PM._drc.key===pcbDrcKey()?PM._drc:null;
-    if(!dr){try{dr=PM._drc=pcbDrcRun();}catch(e){dr=null;}}
-    if(dr&&dr.total){
-      var sm=Object.keys(DRCK).filter(function(k){return dr.cnt[k];}).map(function(k){return DRCK[k]+': '+dr.cnt[k];}).join(', ');
-      var go2=await pcbAsk('Kart kontrolü: '+dr.total+' sorun','<b>'+esc(sm)+'</b><br>Bu sorunlar kazımada kısa devre, kopuk iz veya kırık uç olarak çıkabilir. İptal edip Kart sayfasındaki "İşler ve kontrol" sekmesinden DRC sonuçlarını haritada görebilirsin.','Yine de devam');
-      if(!go2)return;
-    }
-  }
-  if(PW.i===0){var okp=await pcbPreflight(steps);if(!okp)return;}
+  if(PW.i===0&&PM&&PM.r){var pd=pcbPfData(steps);if(PM._pfAck!==pd.sig){var okp=await pcbPreflight(steps);if(!okp)return;}}
   if(PW.i>=steps.length)PW.i=0;
   PW.run=true;PW.abort=false;pcbWizRender();
   try{
@@ -275,23 +290,20 @@ async function dwProbe(label,allowMap,defMap){
   var tcz=Math.max(25,+S.set.safeZ||0),ok;
   await runLines(['G21','G90','M5','G0 Z'+fnum(tcz)]);await pcbWaitIdle();
   if(M.err||!M.port){toast(M.err||'Bağlantı yok.');return null;}
-  ok=await pcbAsk(label+' · Z probe','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır'+(allowMap?'; kapanınca <b>height mapping</b> sorulur':'')+'.'+wzRD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(allowMap?' → harita sorusu':'')+' → probu sök.',!V.dry,false)+wzRD('none','Probe yapma','Mevcut Z0 aynen kalır. Uç boyu aynı değilse seçme.',false,false),'Seç ve devam');
+  ok=await pcbAsk(label+' · Z probe','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır'+(allowMap?'; kapanınca <b>height mapping</b> sorulur':'')+'.'+(allowMap?wzRD('none','Probe yapma','Mevcut Z0 aynen kalır (Z-Probe sekmesinde ayarladıysan). Uç boyu aynı değilse seçme.',false,false):'<div class="warn" style="margin:6px 0"><b>Uç değişti:</b> ucun boyu farklıdır, Z0 yeniden ölçülmeli.</div>')+wzRD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(allowMap?' → harita sorusu':'')+' → probu sök.',true,false),'Seç ve devam');
   if(!ok)return null;
   var mode=(PW.chk&&PW.chk.pwmode)||'z';
   if(mode!=='none'){
     var prRes=null;
     for(;;){
       M.err=null;M.prb=null;
-      prRes=await zProbe({label:label,skipHmAsk:!allowMap});
+      prRes=await zProbe({label:label,skipHmAsk:!allowMap,xyDef:allowMap&&!M.xyAsked});
       if(prRes&&prRes.aborted)return null;
       if(prRes&&prRes.ok)break;
       var again=await pcbAsk('Z probe başarısız',esc(M.err||'Prob temas bulamadı.')+'<br>Klips, kablo ve plakayı kontrol et.','Tekrar dene');
       if(!again)return null;M.err=null;
     }
-    if(!allowMap){
-      await sendCmd('G90');await sendCmd('G0 Z'+fnum(getSafeZ()));await pcbWaitIdle();
-      await askProbeRemove(false,getSafeZ(),label);
-    }else if(prRes.mapped){
+    if(allowMap&&prRes.mapped){
       mode='hm';
     }
   }
@@ -379,6 +391,7 @@ function pcbAction(a,arg){
     if(arg==='settings'){setPage('cam');return true;}
     if(arg==='probecfg'){pcbGoTab('cam',V.mode==='pcb'?'pmach':'mset');return true;}
     if(!PM){toast('Önce Gerber yükle.');return true;}
+    if(arg==='preflight'){pcbPreflight(pcbWizSteps(),true);return true;}
     if(arg==='sim'){
       if(V.page!=='sim')setPage('sim');
       pcbShowPath();stopPlay();V.simN=null;

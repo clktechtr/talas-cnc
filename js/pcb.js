@@ -93,6 +93,7 @@ function pcbLoadFiles(files,pre){
     var have=[r.top?'üst bakır':'',r.bottom?'alt bakır':'',r.outline.length?'kart kenarı':'',r.holes.length?r.holes.length+' delik':''].filter(Boolean).join(', ');
     if(pre)return;
     toast('PCB okundu: '+have+'.');
+    setTimeout(pcbEarlyCheck,700);
     if(r.notes.length)setTimeout(function(){toast(r.notes.join(' '));},3200);
   }).catch(function(err){toast(err.message||'PCB dosyası açılamadı.');});
 }
@@ -210,7 +211,7 @@ function pcbQuickCard(){
     +pcc('Kütük boyunu karta göre otomatik hesapla','stockAuto',P.stockAuto)
     +'<div class="grid2">'+(P.stockAuto?pf('Kart çevresi boşluk','margin',P.margin,{unit:'mm',min:0,step:0.5})+'<div></div>':pf('Kütük genişlik (X)','stockW',P.stockW,{unit:'mm',min:1})+pf('Kütük yükseklik (Y)','stockH',P.stockH,{unit:'mm',min:1}))+pf('Kütük kalınlığı','thick',P.thick,{unit:'mm',min:0.2,step:0.1})+'<div></div>'+fld('Tablada soldan (X)','wpos','x',D(S.wpos.x),{unit:'mm'})+fld('Tablada alttan (Y)','wpos','y',D(S.wpos.y),{unit:'mm'})+'</div>'
     +'<div class="actions" style="margin-top:6px"><button class="btn sm" data-act="wcorner">Sol alt köşeye yapıştır</button><button class="btn sm" data-act="wcenter">Tablaya ortala</button></div>'
-    +'<div style="margin-top:8px">'+pcc('Delikleri aç','use.holes',u.holes)+pcc('Kart kenarını kes','use.outline',u.outline)+pcc('Kırılma köprüleri bırak','mill.tabs',P.mill.tabs)+'<button class="btn sm" data-act="pcbtab:edit" style="margin-top:4px">Köprüleri haritada düzenle</button></div>'
+    +'<div style="margin-top:8px">'+pcc('Delikleri aç','use.holes',u.holes)+pcc('Kart kenarını kes','use.outline',u.outline)+pcc('Kırılma köprüleri bırak','mill.tabs',P.mill.tabs)+'<button class="btn sm" data-act="pcbtab:edit" style="margin-top:4px">Köprüleri haritada düzenle</button> <button class="btn sm" data-act="pcbquick:preflight" style="margin-top:4px">Ön kontrol listesi</button></div>'
     +'<div class="actions" style="margin-top:8px"><button class="btn primary" data-act="pcbquick:send">Makineye gönder</button><button class="btn" data-act="pcbquick:sim">Simülasyona gönder</button></div></div>';
 }
 function pcbShowPath(){

@@ -58,8 +58,17 @@ function wcoApply(v){
   M.wpos=[M.mpos[0]-M.wco[0],M.mpos[1]-M.wco[1],M.mpos[2]-M.wco[2]];
   mRefresh();
 }
+function mHud(){
+  var h=$('#mHud');if(!h)return;
+  if(!M.port||!M.wpos){h.hidden=true;return;}
+  var al=/^Alarm/i.test(M.state||'');
+  h.hidden=false;h.classList.toggle('alarm',al);
+  var w=M.wpos,k=al?'ALARM':(M.state||'').split(':')[0];
+  var html='<div class="mh-r"><span>X</span><b>'+w[0].toFixed(2)+'</b></div><div class="mh-r"><span>Y</span><b>'+w[1].toFixed(2)+'</b></div><div class="mh-r"><span>Z</span><b>'+w[2].toFixed(2)+'</b></div><div class="mh-s">'+esc(k||'Bağlı')+' · iş koordinatı (mm)</div>'+(al?'<button class="btn sm primary" data-act="unlock">Kilidi aç ($X)</button>':'');
+  if(h._h!==html){h._h=html;h.innerHTML=html;}
+}
 function mRefresh(){
-  mChip();mPre();
+  mChip();mPre();mHud();
   var st=$('#mState');if(st)st.textContent=M.state;
   var ovT=$('#mOv');if(ovT)ovT.textContent=M.ov?('İlerleme %'+M.ov.f+'  ·  Hızlı %'+M.ov.r+'  ·  Mil %'+M.ov.s):'Override bilgisi henüz gelmedi (iş sırasında görünür).';
   var wpT=$('#mWpos');if(wpT)wpT.textContent=M.wpos?('İş koordinatı  X '+M.wpos[0].toFixed(2)+'  Y '+M.wpos[1].toFixed(2)+'  Z '+M.wpos[2].toFixed(2)):'';
