@@ -161,6 +161,7 @@ document.addEventListener('click',function(e){
     case 'bool':boolAction(arg);break;
     case 'zprobe':zProbe();break;
     case 'hmscan':if(V.mode==='pcb'&&PM)pcbHmStart();else probeMap();break;
+    case 'hmshow':V.hmShow=V.hmShow===false;renderOvl();break;
     case 'hmclear':checkpoint();S.hm=null;S.set.useHm=false;changed(true);break;
     case 'hmexport':if(S.hm)download(safeName()+'.heightmap.json',JSON.stringify(S.hm),'application/json');break;
     case 'hmimport':$('#hmFile').click();break;

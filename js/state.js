@@ -74,8 +74,8 @@ function sn(v){var g=S.set.grid;return S.set.snap&&g>0?Math.round(v/g)*g:v;}
 
 
 /* ---------- Sayfalar ---------- */
-var PAGES={draw:[['shape','Şekil ve kesim'],['work','Malzeme']],cam:[['bit','Takımlar'],['mset','Makine'],['wset','Proje'],['app','Uygulama']],sim:[['sim','Önizleme']],mach:[['mach','Bağlan'],['gcode','Çalıştır'],['probe','Z-Probe']]};
-var PAGES_PCB={draw:[['pfile','Kart'],['pplace','Yerleşim'],['pjob','İşler']],cam:[['ptool','Takımlar'],['pmach','Makine'],['app','Uygulama']],mach:[['mach','Bağlan'],['gcode','Çalıştır'],['probe','Z-Probe']]};
+var PAGES={draw:[['shape','Şekil ve kesim'],['work','Malzeme']],cam:[['bit','Takımlar'],['mset','Makine'],['wset','Proje'],['app','Uygulama']],sim:[['sim','Önizleme']],mach:[['mach','Bağlan'],['probe','Z-Probe'],['gcode','Çalıştır']]};
+var PAGES_PCB={draw:[['pfile','Kart'],['pplace','Yerleşim'],['pjob','İşler']],cam:[['ptool','Takımlar'],['pmach','Makine'],['app','Uygulama']],mach:[['mach','Bağlan'],['probe','Z-Probe'],['gcode','Çalıştır']]};
 function pagesFor(pg){return (V.mode==='pcb'&&PAGES_PCB[pg])||PAGES[pg];}
 function inPcb(){return V.mode==='pcb'&&(V.page==='draw'||V.page==='cam');}
 function svw(){return V.pv&&V.page==='sim'?V.view:'path';}

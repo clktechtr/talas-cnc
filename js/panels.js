@@ -338,7 +338,7 @@ function panelProbe(){
   h+='<div><h3>Yükseklik haritası</h3><div class="note">Önce Z0\'ı malzemenin sol alt köşesinde (X0 Y0) ayarla. Tarama <b>'+D(S.hmcfg.step||10)+' '+u+'</b> aralıkla '+(V.mode==='pcb'?'PCB kart boyutunda':'malzeme alanında ('+D(S.work.w)+' × '+D(S.work.h)+' '+u+')')+' yapılır. Bitince uç önce güvenli Z\'ye çıkar, sonra X0 Y0 noktasına döner ve probları sökme uyarısı verilir.</div>'+
     '<div class="actions" style="margin-top:8px"><button class="btn primary" data-act="hmscan">Haritayı çıkar</button><button class="btn danger" data-act="stop">Durdur</button></div>'+
     '<div class="bar" style="margin-top:10px"><i id="hmBar"></i></div><div class="note" id="hmTxt" style="margin-top:4px">'+(hm?'Harita hazır: '+hm.nx+' × '+hm.ny+' nokta.':'Henüz harita yok.')+'</div>'+
-    '<canvas id="hmc" style="margin-top:8px;display:none"></canvas>';
+    '<div style="margin-top:8px">'+(hm?'<label class="chk"><input type="checkbox" data-act="hmshow"'+(V.hmShow===false?'':' checked')+'>Haritayı kart görünümünün üstünde göster (yarı saydam)</label>':'')+'</div>';
   if(hm){
     var mn=1e9,mx=-1e9;hm.z.forEach(function(v){if(isFinite(v)){mn=Math.min(mn,v);mx=Math.max(mx,v);}});
     h+='<div class="stats" style="margin-top:8px"><div class="stat"><b>'+D(mn).toFixed(2)+'</b><small>en düşük '+u+'</small></div><div class="stat"><b>'+D(mx).toFixed(2)+'</b><small>en yüksek '+u+'</small></div><div class="stat"><b>'+D(mx-mn).toFixed(2)+'</b><small>fark '+u+'</small></div></div>';

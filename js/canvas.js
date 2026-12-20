@@ -111,9 +111,28 @@ function vdim(ya,yb,xs,off,txt,cls){
   ya=r1(ya);yb=r1(yb);xs=r1(xs);var x=xs+off,sg=off>0?1:-1,my=r1((ya+yb)/2);
   return '<g class="'+(cls||'')+'"><path class="dl" d="M'+(xs+sg*3)+' '+ya+'H'+(x+sg*5)+'M'+(xs+sg*3)+' '+yb+'H'+(x+sg*5)+'M'+x+' '+ya+'V'+yb+'M'+(x-3)+' '+(ya+3)+'L'+(x+3)+' '+(ya-3)+'M'+(x-3)+' '+(yb+3)+'L'+(x+3)+' '+(yb-3)+'"/><text class="dt" transform="translate('+(x-5)+' '+my+') rotate(-90)" text-anchor="middle">'+txt+'</text></g>';
 }
+/* Yükseklik haritası: kart/malzeme görünümünün üstünde yarı saydam ısı haritası (altındaki kart görünür kalır) */
+function hmOverlay(){
+  var hm=M.hmWork||S.hm;
+  if(!hm||V.hmShow===false||!(V.page==='draw'||V.page==='mach'))return '';
+  var nx=hm.nx,ny=hm.ny,mn=1e9,mx=-1e9,i,j,h='',n=0;
+  hm.z.forEach(function(v){if(isFinite(v)){mn=Math.min(mn,v);mx=Math.max(mx,v);n++;}});
+  if(!n)return '';
+  var xa=hm.x0,xb=hm.x0+(nx-1)*hm.dx,ya=hm.y0,yb=hm.y0+(ny-1)*hm.dy;
+  for(j=0;j<ny;j++)for(i=0;i<nx;i++){
+    var v=hm.z[j*nx+i];if(!isFinite(v))continue;
+    var cx=hm.x0+i*hm.dx,cy=hm.y0+j*hm.dy;
+    var x0=Math.max(xa,cx-hm.dx/2),x1=Math.min(xb,cx+hm.dx/2),y0=Math.max(ya,cy-hm.dy/2),y1=Math.min(yb,cy+hm.dy/2);
+    var a=w2s(x0,y1),b=w2s(x1,y0),q=mx>mn?(v-mn)/(mx-mn):0.5,w=b[0]-a[0],hh=b[1]-a[1];
+    h+='<rect class="hmc" x="'+r1(a[0])+'" y="'+r1(a[1])+'" width="'+r1(w)+'" height="'+r1(hh)+'" fill="rgb('+Math.round(50+q*200)+','+Math.round(120+(1-Math.abs(q-0.5)*2)*30)+','+Math.round(225-q*185)+')"/>';
+  }
+  var tl=w2s(xa,ya);
+  h+='<text class="hmlg" x="'+r1(tl[0]+4)+'" y="'+r1(tl[1]+16)+'">Yükseklik haritası '+(mn>=0?'+':'')+mn.toFixed(2)+' … '+(mx>=0?'+':'')+mx.toFixed(2)+' mm · '+n+' nokta'+(M.hmWork?' (taranıyor)':'')+'</text>';
+  return '<g class="hmov">'+h+'</g>';
+}
 function renderOvl(){
   var o=$('#ovl');if(!o)return;
-  var h='',u=ul(),W=S.work.w,Hh=S.work.h;
+  var h=hmOverlay(),u=ul(),W=S.work.w,Hh=S.work.h;
   if(V.mode==='pcb'&&V.page==='sim'&&PM){
     var cs=pcbCur();
     if(cs&&cs.info&&cs.info.tabs&&cs.info.tabs.length){

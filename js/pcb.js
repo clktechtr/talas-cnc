@@ -207,7 +207,8 @@ function pcbQuickCard(){
     +(both?'<div class="seg" style="margin:6px 0">'+sb('bottom','Alt yüz')+sb('top','Üst yüz')+sb('both','Çift yüz')+'</div>':'<div style="margin:3px 0"><b>Yüz:</b> tek yüz ('+(u.bottom?'alt':'üst')+')</div>')
     +'<div class="note" style="margin:6px 0">Uç: <b>V '+P.iso.angle+'° / '+P.iso.tip+' mm</b> · derinlik <b>'+P.iso.depth+' mm</b> · <b>'+P.iso.passes+' paso</b> (örtüşme %'+P.iso.overlap+') · kütük <b>'+P.thick+' mm</b> · köprü <b>'+P.mill.tabN+'</b> adet. <button class="btn sm" data-act="gotab:cam:ptool" style="margin-top:4px">⚙ Uç ve kesim ayarları</button></div>'
     +'<div style="margin:8px 0 2px"><b>Kütük:</b> '+L.W.toFixed(1)+' × '+L.H.toFixed(1)+' mm</div>'
-    +'<div class="grid2">'+pf('Kütük kalınlığı','thick',P.thick,{unit:'mm',min:0.2,step:0.1})+'<div></div>'+fld('Tablada soldan (X)','wpos','x',D(S.wpos.x),{unit:'mm'})+fld('Tablada alttan (Y)','wpos','y',D(S.wpos.y),{unit:'mm'})+'</div>'
+    +pcc('Kütük boyunu karta göre otomatik hesapla','stockAuto',P.stockAuto)
+    +'<div class="grid2">'+(P.stockAuto?pf('Kart çevresi boşluk','margin',P.margin,{unit:'mm',min:0,step:0.5})+'<div></div>':pf('Kütük genişlik (X)','stockW',P.stockW,{unit:'mm',min:1})+pf('Kütük yükseklik (Y)','stockH',P.stockH,{unit:'mm',min:1}))+pf('Kütük kalınlığı','thick',P.thick,{unit:'mm',min:0.2,step:0.1})+'<div></div>'+fld('Tablada soldan (X)','wpos','x',D(S.wpos.x),{unit:'mm'})+fld('Tablada alttan (Y)','wpos','y',D(S.wpos.y),{unit:'mm'})+'</div>'
     +'<div class="actions" style="margin-top:6px"><button class="btn sm" data-act="wcorner">Sol alt köşeye yapıştır</button><button class="btn sm" data-act="wcenter">Tablaya ortala</button></div>'
     +'<div style="margin-top:8px">'+pcc('Delikleri aç','use.holes',u.holes)+pcc('Kart kenarını kes','use.outline',u.outline)+pcc('Kırılma köprüleri bırak','mill.tabs',P.mill.tabs)+'<button class="btn sm" data-act="pcbtab:edit" style="margin-top:4px">Köprüleri haritada düzenle</button></div>'
     +'<div class="actions" style="margin-top:8px"><button class="btn primary" data-act="pcbquick:send">Makineye gönder</button><button class="btn" data-act="pcbquick:sim">Simülasyona gönder</button></div></div>';
@@ -221,7 +222,7 @@ function pcbShowPath(){
 function pcbGoTab(pg,tab){if(V.page!==pg)setPage(pg);V.tab=tab;renderPages();renderPanel();renderPv();}
 function panelPcbMach(){
   var P=S.pcb,u=ul();
-  return tblPart()+
+  return tblPart()+(PM?pcbStockSection(pcbLayout(),PM.r,true):'')+
     '<div><h3>Prob ve uç değiştirme</h3><div class="grid2">'+
       fld('Plaka kalınlığı','probe','thick',D(S.probe.thick),{unit:u})+
       fld('Prob hızı','probe','feed',D(S.probe.feed),{unit:u+'/dk'})+
@@ -734,7 +735,7 @@ function pf(label,key,val,o){
 }
 function pcc(label,key,val){return '<label class="chk"><input type="checkbox" data-pcb="'+key+'" data-t="chk"'+(val?' checked':'')+'>'+label+'</label>';}
 function pcbVal(path){var o=S.pcb;path.split('.').forEach(function(k){o=o[k];});return o;}
-function pcbStockSection(L,M){
+function pcbStockSection(L,M,only){
   var P=S.pcb,h='';
   h+='<div><h3>Kütük (bakır plaka) ölçüsü</h3><div class="grid2">'+pf('Kalınlık','thick',P.thick,{unit:'mm',min:0.2,step:0.1})+pf('Kenar boşluğu','margin',P.margin,{unit:'mm',min:0,step:0.5})+'</div>'+
     (M?pcc('Kütük ölçüsünü karta göre otomatik hesapla','stockAuto',P.stockAuto):'<div class="note" style="margin-bottom:6px">Gerber yüklenince "otomatik" seçiliyse kütük karta göre hesaplanır.</div>')+
@@ -742,6 +743,7 @@ function pcbStockSection(L,M){
     '<div class="note" style="margin-top:6px">Kütük: <b>'+L.W.toFixed(1)+' × '+L.H.toFixed(1)+' × '+P.thick+' mm</b>. Makine sıfırı kütüğün <b>sol alt köşesi</b>, Z sıfırı bakır yüzeyidir.</div>'+
     L.warn.map(function(w){return '<div class="warn" style="margin-top:6px">'+esc(w)+'</div>';}).join('')+'</div>';
   if(false)h+='<div><h3>Kart yönü</h3><div class="note" style="margin-bottom:6px">Kartı kütük üzerinde döndür. Gerber ölçüsü <b>'+L.bs.w.toFixed(1)+' × '+L.bs.h.toFixed(1)+' mm</b>, şu anki yön <b>'+(+P.rot||0)+'°</b>. Kazıma, delik ve kenar kesimi döndürülmüş hâline göre üretilir.</div><div class="seg five"><button data-act="pcbrot:-90">↺ 90°</button><button data-act="pcbrot:90">↻ 90°</button><button data-act="pcbrot:180">180°</button><button data-act="pcbrot:fit">Uzun kenar X</button><button data-act="pcbrot:0">Sıfırla</button></div><div class="grid2" style="margin-top:6px">'+pf('Dönme açısı','rot',+P.rot||0,{unit:'°',step:1})+'</div></div>';
+  if(only)return h;
   if(M){
     var A=L.arr,nn=A.nx*A.ny;
     h+='<div><h3>Kart çoğaltma (panel)'+(nn>1?' ('+nn+')':'')+'</h3><div class="note" style="margin-bottom:6px">Aynı Gerber\'dan kütüğe birden fazla kart yerleştir. Her aşama (kazıma, delik, kart kenarı) tüm kartlara aynı anda uygulanır, tek G-code çıkar.</div><div class="grid2">'+
@@ -1015,6 +1017,7 @@ panelBody.addEventListener('input',function(e){
 panelBody.addEventListener('change',function(e){
   var el=e.target;if(!el.dataset||el.dataset.pcb==null)return;
   var v;if(el.dataset.t==='chk')v=el.checked;else if(el.dataset.t==='sel')v=el.value;else{v=parseFloat(el.value);if(isNaN(v)){if(el.value===''&&/\.bit$/.test(el.dataset.pcb))v='';else return;}}
+  if(el.dataset.pcb==='stockAuto'&&v===false&&PM){var L0=pcbLayout();S.pcb.stockW=+L0.W.toFixed(2);S.pcb.stockH=+L0.H.toFixed(2);}
   pcbSet(el.dataset.pcb,v);
   var p=el.dataset.pcb;
   if(/^iso\.passes$|^mill\.passes$|^mill\.tabN$/.test(p)&&typeof v==='number')pcbSet(p,Math.max(1,Math.round(v)));

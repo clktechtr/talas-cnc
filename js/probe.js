@@ -70,11 +70,11 @@ async function setZ0(thick,trig){
     ok=await sendCmd('G10 L2 P1 Z'+off);
     if(!ok)ok=await sendCmd('G10 L20 P1 Z'+fnum(thick));
     if(!ok)return false;
-    await pcbSleep(700);
-    if(!M.wpos||(M.wpos[2]<=thick+0.03&&M.wpos[2]>=thick-0.3))return true;
-    mlog('# Z0 doğrulanamadı: Z='+M.wpos[2]+' beklenen ~'+thick+'; yeniden deneniyor');
+    await pcbSleep(400);
+    /* G10 L2: Z ofseti kesin biliniyor; GRBL yeni WCO'yu geç bildirdiği için ekranı yerelde güncelle */
+    if(M.wco&&M.mpos){M.wco[2]=off;wcoApply([null,null,null]);}
+    return true;
   }
-  M.err='Z0 doğrulanamadı: durumda Z='+(M.wpos?M.wpos[2].toFixed(3):'?')+' (beklenen '+thick+')';
   return false;
 }
 /* Prob başarısız olunca: alarmı aç, ucu başlangıç yüksekliğine (makine koordinatı) geri çıkar */
@@ -162,13 +162,13 @@ function askZZeroDialog(P,z1,z2,label){
         var ok=false;
         if(mode==='direct'){
           ok=await sendCmd('G10 L20 P1 Z0');
-          if(ok)toast('Z0 bu konum olarak ayarlandı (Z = 0).');
+          if(ok){wcoApply([null,null,0]);toast('Z0 bu konum olarak ayarlandı (Z = 0).');}
         }else if(!manualJogged){
           ok=await setZ0(P.thick,z2);
           if(ok)toast('Z0 ayarlandı (plaka '+D(P.thick)+' '+ul()+', fark '+zdiff.toFixed(3)+' mm).');
         }else{
           ok=await sendCmd('G10 L20 P1 Z'+fnum(P.thick));
-          if(ok)toast('Z0 ayarlandı (manuel ayar sonrası Z = '+D(P.thick)+' '+ul()+').');
+          if(ok){wcoApply([null,null,+P.thick]);toast('Z0 ayarlandı (manuel ayar sonrası Z = '+D(P.thick)+' '+ul()+').');}
         }
         if(!ok){
           setStat('Z0 ayarlanamadı: '+(M.err||'bilinmeyen hata'),'err');
@@ -275,6 +275,11 @@ async function zProbe(opts){
   var zr=await askZZeroDialog(P,z1,z2,label);
   var z0Set=!!(zr&&zr.action==='set'&&zr.ok);
   var mapped=false;
+  /* Z penceresi kapandı: uç hâlâ temasta, yalnızca YUKARI kaldır (prob girişi serbest kalsın, HM ve plaka sökme güvenli olsun) */
+  {
+    var zN=M.wpos?M.wpos[2]:0,lift=z0Set?Math.max(safeZ,zN+(zr.mode==='plate'?2:0)):zN+Math.max(safeZ,2);
+    await sendCmd('G90');await sendCmd('G0 Z'+fnum(lift));await pcbWaitIdle();await pcbSleep(500);
+  }
   // Z sıfırlama penceresi kapanınca Height Mapping sor (skipHmAsk yoksa)
   if(!opts.skipHmAsk){
     var wantHm=await askHeightMapDialog(label,z0Set,safeZ);
@@ -306,6 +311,11 @@ async function zProbe(opts){
       await askProbeRemove(false,zUp,label);
     }
   }
+  /* Z-Probe sekmesinden elle çalıştırıldıysa: kontrol ve başlatma adımlarına yönlendir */
+  if(!PW.run&&(z0Set||mapped)){
+    toast('Z0'+(mapped?' ve yükseklik haritası':'')+' hazır. Sıradaki adım: "İş akışını başlat" (Bağlan sekmesi).');
+    if(V.page==='mach'){V.tab='mach';V.tabs.mach='mach';renderPanel();}
+  }
   return {ok:true,z0Set:z0Set,mapped:mapped};
 }
 function hmCheck(hm){
@@ -316,7 +326,7 @@ function hmCheck(hm){
 
 function updateHmProg(){
   var b=$('#hmBar'),t=$('#hmTxt');if(!b||!M.hmWork)return;
-  var tot=M.hmWork.nx*M.hmWork.ny;b.style.width=(M.hmDone/tot*100)+'%';t.textContent='Taranıyor: '+M.hmDone+' / '+tot;drawHm();
+  var tot=M.hmWork.nx*M.hmWork.ny;b.style.width=(M.hmDone/tot*100)+'%';t.textContent='Taranıyor: '+M.hmDone+' / '+tot;renderOvl();
 }
 function pcbHmGrid(){
   var a=pcbHmArea(),sp=Math.max(2,+S.hmcfg.step||10);

@@ -70,7 +70,7 @@ function pcbAsk(title,body,ok,extra){
   return new Promise(function(res){
     if(PW.dlg){PW.dlg.remove();}
     var d=document.createElement('div');d.className='pwdlg';d.setAttribute('role','alertdialog');
-    d.innerHTML='<h4>'+esc(title)+'</h4><div class="pwb">'+body+'</div><div class="actions">'+(extra||[]).map(function(e,i){return '<button class="btn sm" data-x="'+i+'">'+esc(e.label)+'</button>';}).join('')+'<button class="btn" data-no="1">İptal</button><button class="btn primary" data-ok="1">'+esc(ok)+'</button></div>';
+    d.innerHTML='<h4>'+esc(title)+'</h4><div class="pwb">'+body+'</div><div class="actions">'+(extra||[]).map(function(e,i){return '<button class="btn sm" data-x="'+i+'">'+esc(e.label)+'</button>';}).join('')+'<button class="btn" data-no="1">İptal</button><button class="btn primary'+(/^▶/.test(ok)?' go':'')+'" data-ok="1">'+esc(ok)+'</button></div>';
     function close(v){document.removeEventListener('keydown',kd,true);d.remove();if(PW.dlg===d){PW.dlg=null;PW.res=null;}res(v);}
     function okNow(){var ob=d.querySelector('[data-ok]');if(ob&&ob.disabled)return;PW.chk={};d.querySelectorAll('input[type=checkbox]').forEach(function(c){PW.chk[c.id]=c.checked;});d.querySelectorAll('input[type=radio]:checked').forEach(function(c){PW.chk[c.name]=c.value;});close(true);}
     function kd(e){if(e.key==='Enter'&&!(e.target&&/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)&&e.target.type!=='checkbox')){e.preventDefault();e.stopPropagation();okNow();}else if(e.key==='Escape'){close(false);}}
@@ -111,7 +111,7 @@ async function pcbWizStep(steps,i){
     ok=await G('Ucu tak','Mil durdu, Z <b>'+tcz+' mm</b> yukarıda.<div class="pwbit">Takılacak uç:<br><b>'+esc(s.bit)+'</b>'+inf+(prev?'<br><small>Önceki uç: '+esc(prev.bit)+'</small>':'')+'</div>'+CK('pwB1','<b>'+esc(s.bit)+'</b> ucunu taktım')+CK('pwB2','Uç kovana tam oturdu ve iyice sıkıldı'),'Onayla, devam');
     if(!ok)return false;
     var isoFirst=!!s.iso&&s.k===0,saved=isoFirst?pcbHmLoad():null;
-    ok=await G('Z probe ve yükseklik haritası','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.'+RD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm) → harita sorusu → probu sök.',!V.dry,false)+(saved?RD('hmsaved','Z probe + kayıtlı harita','Kayıt: '+new Date(saved.t).toLocaleString('tr-TR')+'. Kütüğü yerinden oynatmadıysan haritayı yeniden taramaz.',false,false):'')+RD('none','Probe yapma','Mevcut Z0 aynen kalır. Uç boyu aynı değilse seçme.',!!V.dry,false),'Seç ve devam');
+    ok=await G('Z probe ve yükseklik haritası','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.'+RD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm) → harita sorusu → probu sök.',true,false)+(saved?RD('hmsaved','Z probe + kayıtlı harita','Kayıt: '+new Date(saved.t).toLocaleString('tr-TR')+'. Kütüğü yerinden oynatmadıysan haritayı yeniden taramaz.',false,false):'')+RD('none','Probe yapma','Mevcut Z0 aynen kalır. Uç boyu aynı değilse seçme.',false,false),'Seç ve devam');
     if(!ok)return false;
     var mode=(PW.chk&&PW.chk.pwmode)||'z',useSaved=mode==='hmsaved'&&!!saved;
     if(s.iso){if(useSaved){P.useHm=true;PHMS[s.side]=JSON.parse(JSON.stringify(saved.hm));}else if(mode==='none'&&s.k===0){P.useHm=false;}PCBG=null;pcbSave();}
@@ -141,8 +141,10 @@ async function pcbWizStep(steps,i){
   var st=pcbStages().filter(function(q){return q.def.id===s.sid;})[0],seg=st&&st.gen?pcbSegs(st)[s.k]:null;
   if(!seg)return fail('Adımın G-code\'u bulunamadı.');
   var tm=st.gen&&st.gen.stats?st.gen.stats.timeMin:0,ml={hm:'Z probe + yükseklik haritası',hmsaved:'Z probe + kayıtlı harita',z:'Z probe',none:'probe yapılmadı (mevcut Z0)'};
-  ok=await G('Başlamaya hazır',dryNote()+'<div class="pwbit"><b>'+esc(s.title)+'</b><br>Uç: '+esc(s.bit)+(sameBit?'':'<br>Z: '+(ml[PW.mode]||'—'))+(tm?'<br>Tahmini süre (aşama): '+fmtTime(tm):'')+'</div>'+CK('pwG1','Mil çevresi temiz, acil durdurmaya erişebiliyorum'),V.dry?'KURU ÇALIŞTIR':'BAŞLA');
+  V.dry=false;
+  ok=await G('Başlamaya hazır','<div class="pwbit"><b>'+esc(s.title)+'</b><br>Uç: '+esc(s.bit)+(sameBit?'':'<br>Z: '+(ml[PW.mode]||'—'))+(tm?'<br>Tahmini süre (aşama): '+fmtTime(tm):'')+'</div>'+readyRows(s,sameBit)+CK('pwG1','Mil çevresi temiz, acil durdurmaya erişebiliyorum')+dryCk(),'▶ KAZIMAYI BAŞLAT');
   if(!ok)return false;
+  V.dry=!!(PW.chk&&PW.chk.pwdry);
   M.err=null;M.stopReq=false;M.jobRun=true;
   await runLines(['G21','G90','G54','G0 Z'+fnum(P.safeZ)].concat(V.dry?dryLines(seg.lines):seg.lines));
   M.jobRun=false;
@@ -195,15 +197,14 @@ async function pcbPreflight(steps){
   R.push([true,'Yüz',pcbTwo()?'çift yüz, hizalama delikli':'tek yüz ('+(P.use.bottom?'alt':'üst')+')']);
   if(P.use.outline)R.push([!!P.mill.tabs&&(P.mill.tabAuto!==false||tp>0),'Köprüler',!P.mill.tabs?'yok, kart kesimde serbest kalır':P.mill.tabAuto===false?tp+' köprü (elle)':P.mill.tabN+' köprü (otomatik)']);
   R.push([true,'Yükseklik haritası',P.useHm?'açık':'kapalı']);
-  if(V.dry)R.push([true,'Mod','KURU ÇALIŞTIRMA (kesim yok)']);
   var bad=W.length>0||R.some(function(r){return !r[0];});
   var body=R.map(function(r){return '<div class="chk" style="cursor:default"><b style="color:var(--'+(r[0]?'ok':'danger')+')">'+(r[0]?'✓':'✕')+'</b><span><b>'+r[1]+'</b> · '+esc(r[2])+'</span></div>';}).join('')+(W.length?'<div class="warn" style="margin-top:8px"><b>'+W.length+' uyarı</b><ul style="margin:6px 0 0 18px">'+W.map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>':'')+(bad?wzCK('pwW1','Yukarıdakileri okudum, bu şekilde devam etmek istiyorum'):'');
-  var okq=await pcbAsk('İş öncesi kontrol listesi',body+dryCk(),'Devam');
-  if(okq)V.dry=!!(PW.chk&&PW.chk.pwdry);
+  var okq=await pcbAsk('İş öncesi kontrol listesi',body,'Devam');
   return okq;
 }
 async function pcbWizStart(){
   if(PW.run){toast('İş akışı zaten çalışıyor.');return;}
+  V.dry=false;
   var rdy=mReady();if(rdy){toast(rdy);return;}
   var steps=pcbWizSteps();if(!steps.length){toast('Çalıştırılacak PCB işlemi yok.');return;}
   if(S.pcb.use.outline&&PM&&!PM.r.outline.length&&!S.pcb.rectOutline){var go=await pcbAsk('Kart kenarı bulunamadı','Gerber\'da kapalı bir kart kenarı (outline) çizgisi yok; <b>kenar kesimi yapılmayacak</b>. Dosya rolünü 1. sayfadan elle seçebilir veya "bakır sınırı + 2 mm dikdörtgen" seçeneğini açabilirsin.','Yine de devam');if(!go)return;}
@@ -242,7 +243,7 @@ function pcbWizHtml(){
   steps.forEach(function(s,k){
     h+='<li class="'+(k<PW.i?'done':k===cur?'cur':'')+'"><b>'+esc(s.title)+(s.n>1?' (uç '+(s.k+1)+'/'+s.n+')':'')+'</b><small>'+esc(s.bit)+(s.iso&&s.k===0&&P.useHm?' · '+(PHMS[s.side]?'harita var':'harita çıkarılacak'):'')+'</small></li>';
   });
-  h+='</ol><div class="actions"><button class="btn primary" data-act="pcbwiz:start"'+(PW.run?' disabled':'')+'>'+(PW.i>0&&PW.i<steps.length?'Adım '+(PW.i+1)+' ile devam et':'İş akışını başlat')+'</button><button class="btn" data-act="pcbwiz:reset"'+(PW.run?' disabled':'')+'>Baştan</button><button class="btn" data-act="hold">Duraklat</button><button class="btn" data-act="resume">Sürdür</button><button class="btn danger" data-act="pcbwiz:stop">Durdur</button></div>'+dryBtn()+
+  h+='</ol><div class="actions"><button class="btn primary go-big" data-act="pcbwiz:start"'+(PW.run?' disabled':'')+'>▶ '+(PW.i>0&&PW.i<steps.length?'Adım '+(PW.i+1)+' ile devam et':'İş akışını başlat')+'</button><button class="btn" data-act="pcbwiz:reset"'+(PW.run?' disabled':'')+'>Baştan</button><button class="btn" data-act="hold">Duraklat</button><button class="btn" data-act="resume">Sürdür</button><button class="btn danger" data-act="pcbwiz:stop">Durdur</button></div>'+dryBtn()+
     '<div class="note" style="margin-top:8px">Prob ayarları (plaka kalınlığı, hız, uç değiştirme yüksekliği) <b>Ayarlar → Makine ve prob</b> altında. <button class="btn sm" data-act="pcbquick:probecfg">Aç</button></div>'+
     '<div class="note" style="margin-top:6px">Yükseklik haritası: '+(P.useHm?'açık. Alt: '+(PHMS.bottom?'var':'yok')+', üst: '+(PHMS.top?'var':'yok')+'.':'kapalı (İşleme sekmesinden aç).')+'</div>'+
     (PHMS.top||PHMS.bottom?'<div class="actions" style="margin-top:6px"><button class="btn sm" data-act="pcbwiz:hmclear">Haritaları sil</button></div>':'')+'</div>';
@@ -255,16 +256,26 @@ function dryLines(lines){
   var zd=dryZ();
   return lines.filter(function(l){return !/^\s*M0?[34]\b/i.test(l);}).map(function(l){return l.replace(/Z(-?[\d.]+)/gi,function(m,v){return 'Z'+Math.max(+v,zd);});});
 }
+function readyRows(s,sameBit){
+  var rows=[],hm=s.iso?PHMS[s.side]:null,n=0,mn=1e9,mx=-1e9;
+  function R(ok,t){rows.push('<div class="chk" style="cursor:default"><b style="color:var(--'+(ok?'ok':'danger')+')">'+(ok?'✓':'!')+'</b><span>'+t+'</span></div>');}
+  R(sameBit||PW.mode!=='none',sameBit?'Z0: önceki aşamadan korunuyor (aynı uç)':PW.mode==='none'?'<b>Z0 değiştirilmedi</b>: önceki Z0 kullanılacak':'Z0 ayarlandı (Z probe)');
+  if(s.iso){
+    if(S.pcb.useHm&&hm){hm.z.forEach(function(v){if(isFinite(v)){n++;mn=Math.min(mn,v);mx=Math.max(mx,v);}});R(true,'Yükseklik haritası G-code\'a <b>otomatik uygulanıyor</b> ('+n+' nokta, fark '+(mx-mn).toFixed(2)+' mm)');}
+    else R(false,'Yükseklik haritası yok: kazıma derinliği sabit kalır');
+  }
+  return '<div style="margin:8px 0">'+rows.join('')+'</div>';
+}
 function dryNote(){return V.dry?'<div class="warn" style="margin-bottom:6px"><b>KURU ÇALIŞTIRMA:</b> mil kapalı, Z en az '+dryZ()+' mm yukarıda; kesim yapılmaz.</div>':'';}
 function dryBtn(){return '';}
-function dryCk(){return '<label class="chk pwchk" style="margin-top:8px"><input type="checkbox" id="pwdry"'+(V.dry?' checked':'')+'>Kuru çalıştırma (mil kapalı, kesim yok; yolu havada gezer)</label>';}
+function dryCk(){return '<label class="chk pwchk" style="margin-top:8px"><input type="checkbox" id="pwdry">Sadece kuru çalıştır (mil kapalı, kesim yok, yolu havada gezer). <small>İşaretlemezsen normal kesim yapılır.</small></label>';}
 function wzCK(id,x){return '<label class="chk pwchk"><input type="checkbox" class="pwreq" id="'+id+'">'+x+'</label>';}
 function wzRD(v,x,sub,on,dis){return '<label class="chk pwchk"><input type="radio" name="pwmode" value="'+v+'"'+(on?' checked':'')+(dis?' disabled':'')+'><span><b>'+x+'</b><br><small>'+sub+'</small></span></label>';}
 async function dwProbe(label,allowMap,defMap){
   var tcz=Math.max(25,+S.set.safeZ||0),ok;
   await runLines(['G21','G90','M5','G0 Z'+fnum(tcz)]);await pcbWaitIdle();
   if(M.err||!M.port){toast(M.err||'Bağlantı yok.');return null;}
-  ok=await pcbAsk(label+' · Z probe','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır'+(allowMap?'; kapanınca <b>height mapping</b> sorulur':'')+'.'+wzRD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(allowMap?' → harita sorusu':'')+' → probu sök.',!V.dry,false)+wzRD('none','Probe yapma','Mevcut Z0 aynen kalır. Uç boyu aynı değilse seçme.',!!V.dry,false),'Seç ve devam');
+  ok=await pcbAsk(label+' · Z probe','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır'+(allowMap?'; kapanınca <b>height mapping</b> sorulur':'')+'.'+wzRD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(allowMap?' → harita sorusu':'')+' → probu sök.',!V.dry,false)+wzRD('none','Probe yapma','Mevcut Z0 aynen kalır. Uç boyu aynı değilse seçme.',false,false),'Seç ve devam');
   if(!ok)return null;
   var mode=(PW.chk&&PW.chk.pwmode)||'z';
   if(mode!=='none'){

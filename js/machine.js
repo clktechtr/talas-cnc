@@ -50,6 +50,14 @@ function menuAction(arg){
   }
   else if(arg==='about')pcbAsk('Talaş hakkında','Çizim ve PCB (Gerber) işlerini hazırlayıp GRBL tabanlı CNC makineye gönderen araç. Proje ve ayarlar bu tarayıcıda saklanır; ayarları Ayarlar → Uygulama sekmesinden yedekleyebilirsin.','Kapat');
 }
+/* G10 L20 sonrası: GRBL yeni WCO'yu geç bildirir; ekran hemen doğru görünsün diye yerelde de güncelle */
+function wcoApply(v){
+  if(!M.mpos)return;
+  if(!M.wco)M.wco=[0,0,0];
+  [0,1,2].forEach(function(i){if(v[i]!=null&&isFinite(v[i]))M.wco[i]=M.mpos[i]-v[i];});
+  M.wpos=[M.mpos[0]-M.wco[0],M.mpos[1]-M.wco[1],M.mpos[2]-M.wco[2]];
+  mRefresh();
+}
 function mRefresh(){
   mChip();mPre();
   var st=$('#mState');if(st)st.textContent=M.state;
@@ -210,10 +218,10 @@ function machAction(a,arg){
     var p=arg.split(':'),st=parseFloat($('#jstep').value)*U(),f=parseFloat($('#jfeed').value)*U()||800;
     runLines(['G21','G91','G1 '+p[0]+(+p[1]*st)+' F'+f,'G90']);return;
   }
-  if(a==='zero'){runLines(['G54','G10 L20 P1 X0 Y0 Z0']);toast('Sıfır noktası bu konum olarak ayarlandı.');return;}
+  if(a==='zero'){runLines(['G54','G10 L20 P1 X0 Y0 Z0']);wcoApply([0,0,0]);toast('Sıfır noktası bu konum olarak ayarlandı.');return;}
   if(a==='spindle'){runLines([arg==='on'?'M3 S'+Math.round(bits().rpm):'M5']);return;}
-  if(a==='zeroxy'){runLines(['G54','G10 L20 P1 X0 Y0']);toast('X ve Y sıfırı ayarlandı.');return;}
-  if(a==='zeroz'){runLines(['G54','G10 L20 P1 Z0']);toast('Z sıfırı ayarlandı.');return;}
+  if(a==='zeroxy'){runLines(['G54','G10 L20 P1 X0 Y0']);wcoApply([0,0,null]);toast('X ve Y sıfırı ayarlandı.');return;}
+  if(a==='zeroz'){runLines(['G54','G10 L20 P1 Z0']);wcoApply([null,null,0]);toast('Z sıfırı ayarlandı.');return;}
   if(a==='lift'){runLines(['G21','G90','G0 Z'+fnum(S.set.safeZ)]);return;}
   if(a==='gozero'){runLines(['G21','G90','G54','G0 Z'+fnum(S.set.safeZ),'G0 X0 Y0']);return;}
   if(a==='home'){runLines(['$H']);return;}

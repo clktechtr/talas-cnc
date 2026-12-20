@@ -414,3 +414,16 @@ body{padding-left:0;padding-right:0}
 .mb.mb-set[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .menubar{align-items:center}
 @media (max-width:560px){.mb.mb-set span{display:none}.mb.mb-set{padding:0 9px}}
+
+/* Kazıma başlat düğmesi dikkat çeker */
+.pwdlg .btn.primary.go{font-size:15px;font-weight:700;padding:11px 18px;letter-spacing:.2px;box-shadow:0 0 0 0 var(--accent);animation:gopulse 1.8s ease-out infinite}
+@keyframes gopulse{0%{box-shadow:0 0 0 0 rgba(255,122,48,.55)}70%{box-shadow:0 0 0 12px rgba(255,122,48,0)}100%{box-shadow:0 0 0 0 rgba(255,122,48,0)}}
+.btn.go-big{width:100%;font-size:16px;font-weight:700;padding:14px;margin-top:8px}
+@media (prefers-reduced-motion:reduce){.pwdlg .btn.primary.go{animation:none}}
+
+/* Yükseklik haritası ısı katmanı */
+#ovl .hmc{fill-opacity:.34;stroke:rgba(255,255,255,.18);stroke-width:.5}
+#ovl .hmt{fill:#fff;font:600 10px 'IBM Plex Mono',monospace;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:2.6px}
+#ovl .hmlg{fill:#fff;font:600 11px 'IBM Plex Sans',system-ui,sans-serif;paint-order:stroke;stroke:rgba(0,0,0,.7);stroke-width:3px}
+.btn.primary.go-big:not(:disabled){animation:gopulse 1.8s ease-out infinite}
+@media (prefers-reduced-motion:reduce){.btn.primary.go-big{animation:none}}
