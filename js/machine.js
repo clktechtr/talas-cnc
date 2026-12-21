@@ -34,7 +34,9 @@ function mChip(){
   var s=M.state||'',on=!!M.port,al=/^Alarm/i.test(s),w=s.split(':')[0];
   var tr={Idle:'Hazır',Run:'Çalışıyor',Hold:'Beklemede',Jog:'Hareket',Home:'Home',Door:'Kapak açık',Check:'Kontrol modu',Sleep:'Uyku',Alarm:'ALARM'};
   c.className='mchip'+(on?(al?' alarm':' on'):'');
-  c.querySelector('span').textContent=on?(tr[w]||s||'Bağlı'):'Bağlı değil';
+  c.querySelector('span').textContent=on?(M.silent?'Yanıt yok':(tr[w]||s||'Bağlı')):'Bağlı değil';
+  if(on&&M.silent)c.className='mchip alarm';
+  var cb=$('#mConnBtn');if(cb)cb.textContent=on?'Bağlantı':'Bağlan';
   c.title=on?'Makine: '+(s||'bağlı'):'Makine bağlı değil: Bağlantı sekmesini aç';
 }
 function themeApply(th){document.documentElement.dataset.theme=th;try{localStorage.setItem('talas-theme',th);}catch(e){}render();renderPv();}
@@ -74,6 +76,14 @@ function kbHandle(e){
   e.preventDefault();
   if(e.repeat)return true;
   var i=a.indexOf(':'),nm=i<0?a:a.slice(0,i),arg=i<0?'':a.slice(i+1);
+  var lab='';KB_ACTS.forEach(function(g){g[1].forEach(function(x){if(x[0]===a)lab=x[1];});});
+  if((M.running||M.jobRun)&&['hold','resume','stop'].indexOf(a)<0){toast('İş sürerken "'+lab+'" kısayolu kapalı. Sadece Duraklat, Devam, Durdur çalışır.');return true;}
+  if(!M.port){toast('Önce makineye bağlan.');return true;}
+  var own=['zero','zeroxy','zeroz','hold','resume','stop','run','tcresume'].indexOf(a)>=0;
+  if(!own){
+    var st=nm==='jog'?(parseFloat(($('#jstep')||{}).value)||M.jogStep||10)+' '+(U()===1?'mm':'inç'):'';
+    toast(lab+(st?' · '+st:'')+(nm==='unlock'?' · $X gönderildi':nm==='spindle'||nm==='lift'||nm==='gozero'||nm==='home'?' · gönderildi':''));
+  }
   machAction(nm,arg);
   return true;
 }
@@ -137,8 +147,8 @@ function mHud(){
   var h=$('#mHud');if(!h)return;
   if(!M.port||!M.wpos){h.hidden=true;return;}
   var al=/^Alarm/i.test(M.state||'');
-  h.hidden=false;h.classList.toggle('alarm',al);
-  var w=M.wpos,k=al?'ALARM':(M.state||'').split(':')[0];
+  h.hidden=false;h.classList.toggle('alarm',al||!!M.silent);
+  var w=M.wpos,k=M.silent?'YANIT YOK':al?'ALARM':(M.state||'').split(':')[0];
   var html='<div class="mh-r"><span>X</span><b>'+w[0].toFixed(2)+'</b></div><div class="mh-r"><span>Y</span><b>'+w[1].toFixed(2)+'</b></div><div class="mh-r"><span>Z</span><b>'+w[2].toFixed(2)+'</b></div><div class="mh-s">'+esc(k||'Bağlı')+' · iş koordinatı (mm)</div>'+(al?'<button class="btn sm primary" data-act="unlock">Kilidi aç ($X)</button>':'');
   if(h._h!==html){h._h=html;h.innerHTML=html;}
 }
@@ -170,6 +180,7 @@ async function mWrite(s){
 var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
 function onLine(l){
+  M.lastRx=Date.now();if(M.silent){M.silent=false;if(/yanıt vermiyor/.test(M.err||'')){M.err=null;}toast('GRBL yeniden yanıt veriyor.');mRefresh();}
   l=l.trim();if(!l)return;
   if(l[0]==='<'){
     var m=/^<([A-Za-z]+)/.exec(l);if(m)M.state=m[1];
@@ -248,7 +259,15 @@ async function mConnect(){
     M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog('# bağlandı ('+baud+' baud)');
     readLoop();
     setTimeout(function(){if(M.port&&!M.gotStatus){mlog('# GRBL yanıt vermedi');toast('GRBL yanıt vermiyor. Doğru portu ve baud hızını (115200) seçtiğinden emin ol.');mRefresh();}},3500);
-    M.poll=setInterval(function(){if(M.writer)mWrite('?').catch(function(){});},400);
+    M.lastRx=Date.now();M.silent=false;
+    M.poll=setInterval(function(){
+      if(M.writer)mWrite('?').catch(function(){});
+      if(M.gotStatus&&!M.silent&&Date.now()-M.lastRx>3000){
+        M.silent=true;var jb=M.running||M.jobRun;
+        M.err='GRBL 3 sn\'dir yanıt vermiyor'+(jb?' (iş sırasında!)':'')+'. Donmuş olabilir: USB kablosu, besleme, motor/mil parazitini kontrol et. Duraklat çalışmaz; Durdur (reset) GRBL\'yi yeniden başlatır.';
+        mlog('! GRBL yanıt vermiyor (3 sn)');toast('GRBL yanıt vermiyor!');if(jb)mBeep();mRefresh();mProg();
+      }
+    },400);
     setTimeout(function(){mWrite('\n').catch(function(){});},1200);
     mRefresh();
   }catch(e){
@@ -342,12 +361,24 @@ function machAction(a,arg){
     if(!M.tc){toast('Bekleyen bit değişimi yok.');return;}
     var rest=M.tc.rest;M.tc=null;M.jobRun=true;runLines(rest).then(function(){M.jobRun=false;moveJobTip();});return;
   }
-  if(a==='hold'){mWrite('!').catch(function(){});M.paused=true;mProg();return;}
-  if(a==='resume'){mWrite('~').catch(function(){});M.paused=false;mProg();return;}
+  if(a==='hold'){
+    if(!M.running&&!/^Run/.test(M.state||'')){toast('Duraklatılacak hareket yok (durum: '+(M.state||'?')+').');return;}
+    mWrite('!').catch(function(){});M.paused=true;mProg();toast('Duraklat komutu gönderildi.');
+    setTimeout(function(){if(M.paused&&M.port){if(/^Hold/.test(M.state||''))toast('Makine duraklatıldı. Devam için "Sürdür/Devam".');else{M.err='Makine duraklatma komutuna yanıt vermedi (durum: '+(M.state||'?')+'). Donmuş olabilir; Durdur (reset) GRBL\'yi yeniden başlatır.';mProg();toast('Makine duraklamadı! Durum: '+(M.state||'?'));}}},1500);
+    return;
+  }
+  if(a==='resume'){
+    if(!M.paused&&!/^Hold/.test(M.state||'')){toast('Devam edilecek duraklatılmış iş yok (durum: '+(M.state||'?')+'). Durdur sonrası iş sürmez; kaldığın yerden "Satırdan başlat" ile başla.');return;}
+    mWrite('~').catch(function(){});M.paused=false;mProg();toast('Devam komutu gönderildi.');return;
+  }
   if(a==='stop'){
+    var done=Math.max(0,M.idx-M.pend.length),sl=M.src&&M.src[done]!=null?M.src[done]+1:done+1,was=M.running||M.jobRun;
     M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];M.stopReq=true;M.tc=null;
     mWrite('\x18').catch(function(){});M.ackWait.splice(0).forEach(function(f){f();});
-    mlog('# DURDUR (soft reset)');M.err='Durduruldu. Devam etmeden önce sıfır noktasını kontrol et.';mProg();return;
+    mlog('# DURDUR (soft reset)'+(was?' · gönderilen satır ~'+sl:''));
+    M.err='Durduruldu'+(was?' (yaklaşık satır '+sl+')':'')+'. Devam etmeden önce sıfır noktasını kontrol et. Kaldığın yerden sürmek için "Satırdan başlat" kullan; "Devam" yalnızca Duraklat sonrası çalışır.';
+    var mf=$('#mFrom');if(mf&&was)mf.value=sl;
+    toast('Durduruldu.');mProg();return;
   }
 }
 

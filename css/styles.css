@@ -457,3 +457,6 @@ html[data-hints="off"] #panelBody .note:not(.keep):not([id]),html[data-hints="of
 .kbg{margin-top:12px}.kbg>b{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
 .kbr{display:grid;grid-template-columns:1fr 120px 34px;gap:6px;align-items:center;padding:3px 0}
 .kbk{font-family:var(--mono);justify-content:center}.kbk.cap{background:var(--accent);color:var(--accent-fg)}
+
+.mconn{margin-right:6px;white-space:nowrap}
+@media(max-width:380px){.mconn{display:none}}
