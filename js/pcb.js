@@ -541,11 +541,11 @@ function pcbDrcText(it){
 }
 function pcbDrcCard(){
   var P=S.pcb,D=P.drc,r=PM._drc&&PM._drc.key===pcbDrcKey()?PM._drc:null;
-  var h='<div><h3>DRC kontrolü</h3><div class="note">Aktif eşikler: boşluk <b>'+D.gap+'</b> · iz <b>'+D.trace+'</b> · halka <b>'+D.ring+'</b> · delik–delik <b>'+D.hh+'</b> · delik–kenar <b>'+D.edge+'</b> mm. <button class="btn sm" data-act="gotab:cam:ptool" style="margin-top:4px">⚙ Eşikleri değiştir</button></div>'+
+  var h='<div><h3>DRC kontrolü</h3><div class="note keep">Aktif eşikler: boşluk <b>'+D.gap+'</b> · iz <b>'+D.trace+'</b> · halka <b>'+D.ring+'</b> · delik–delik <b>'+D.hh+'</b> · delik–kenar <b>'+D.edge+'</b> mm. <button class="btn sm" data-act="gotab:cam:ptool" style="margin-top:4px">⚙ Eşikleri değiştir</button></div>'+
     '<div class="actions" style="margin-top:8px"><button class="btn primary" data-act="pcbdrc:run">Kontrol et</button>'+(r?'<button class="btn" data-act="pcbdrc:toggle">'+(V.drcOn===false?'Haritada göster':'Haritada gizle')+'</button>':'')+'</div>';
   if(!r)return h+'<div class="note" style="margin-top:6px">'+(PM._drc?'Ayarlar değişti, yeniden kontrol et.':'Kartın bakır, delik ve kenar ölçülerini kontrol eder. Sorunlar haritada işaretlenir, listeden tıklayınca yakınlaşır.')+'</div></div>';
   if(!r.total)return h+'<div class="stat" style="margin-top:8px"><b>Sorun bulunamadı</b><small>'+r.ms+' ms</small></div></div>';
-  h+='<div class="note" style="margin-top:8px"><b>'+r.total+' sorun</b>: '+Object.keys(DRCK).filter(function(k){return r.cnt[k];}).map(function(k){return DRCK[k]+' '+r.cnt[k];}).join(', ')+(r.total>r.items.length?' (her türde en kötü 60 gösterilir)':'')+'</div>';
+  h+='<div class="note keep" style="margin-top:8px"><b>'+r.total+' sorun</b>: '+Object.keys(DRCK).filter(function(k){return r.cnt[k];}).map(function(k){return DRCK[k]+' '+r.cnt[k];}).join(', ')+(r.total>r.items.length?' (her türde en kötü 60 gösterilir)':'')+'</div>';
   var cur='';
   r.items.forEach(function(it,i){
     if(it.k!==cur){cur=it.k;h+='<div style="margin-top:8px;font-weight:600">'+DRCK[cur]+' ('+r.cnt[cur]+')</div>';}
@@ -741,7 +741,7 @@ function pcbStockSection(L,M,only){
   h+='<div><h3>Kütük (bakır plaka) ölçüsü</h3><div class="grid2">'+pf('Kalınlık','thick',P.thick,{unit:'mm',min:0.2,step:0.1})+pf('Kenar boşluğu','margin',P.margin,{unit:'mm',min:0,step:0.5})+'</div>'+
     (M?pcc('Kütük ölçüsünü karta göre otomatik hesapla','stockAuto',P.stockAuto):'<div class="note" style="margin-bottom:6px">Gerber yüklenince "otomatik" seçiliyse kütük karta göre hesaplanır.</div>')+
     (P.stockAuto&&M?'':'<div class="grid2" style="margin-top:6px">'+pf('Kütük genişlik','stockW',P.stockW,{unit:'mm'})+pf('Kütük yükseklik','stockH',P.stockH,{unit:'mm'})+'</div>')+
-    '<div class="note" style="margin-top:6px">Kütük: <b>'+L.W.toFixed(1)+' × '+L.H.toFixed(1)+' × '+P.thick+' mm</b>. Makine sıfırı kütüğün <b>sol alt köşesi</b>, Z sıfırı bakır yüzeyidir.</div>'+
+    '<div class="note keep" style="margin-top:6px">Kütük: <b>'+L.W.toFixed(1)+' × '+L.H.toFixed(1)+' × '+P.thick+' mm</b>. Makine sıfırı kütüğün <b>sol alt köşesi</b>, Z sıfırı bakır yüzeyidir.</div>'+
     L.warn.map(function(w){return '<div class="warn" style="margin-top:6px">'+esc(w)+'</div>';}).join('')+'</div>';
   if(false)h+='<div><h3>Kart yönü</h3><div class="note" style="margin-bottom:6px">Kartı kütük üzerinde döndür. Gerber ölçüsü <b>'+L.bs.w.toFixed(1)+' × '+L.bs.h.toFixed(1)+' mm</b>, şu anki yön <b>'+(+P.rot||0)+'°</b>. Kazıma, delik ve kenar kesimi döndürülmüş hâline göre üretilir.</div><div class="seg five"><button data-act="pcbrot:-90">↺ 90°</button><button data-act="pcbrot:90">↻ 90°</button><button data-act="pcbrot:180">180°</button><button data-act="pcbrot:fit">Uzun kenar X</button><button data-act="pcbrot:0">Sıfırla</button></div><div class="grid2" style="margin-top:6px">'+pf('Dönme açısı','rot',+P.rot||0,{unit:'°',step:1})+'</div></div>';
   if(only)return h;
@@ -750,7 +750,7 @@ function pcbStockSection(L,M,only){
     h+='<div><h3>Kart çoğaltma (panel)'+(nn>1?' ('+nn+')':'')+'</h3><div class="note" style="margin-bottom:6px">Aynı Gerber\'dan kütüğe birden fazla kart yerleştir. Her aşama (kazıma, delik, kart kenarı) tüm kartlara aynı anda uygulanır, tek G-code çıkar.</div><div class="grid2">'+
       pf('Yatay adet','array.nx',P.array.nx,{min:1,step:1})+pf('Dikey adet','array.ny',P.array.ny,{min:1,step:1})+
       pf('Yatay aralık','array.gx',P.array.gx,{unit:'mm',min:0,step:0.5})+pf('Dikey aralık','array.gy',P.array.gy,{unit:'mm',min:0,step:0.5})+'</div>'+
-      '<div class="note" style="margin-top:6px">'+(nn>1?'Panel: <b>'+L.b.w.toFixed(1)+' × '+L.b.h.toFixed(1)+' mm</b>, '+nn+' kart. Aralığı freze çapından ('+P.mill.dia+' mm) en az 1 mm büyük tut.':'Çoğaltmak için adet değerlerini artır.')+'</div>'+
+      '<div class="note keep" style="margin-top:6px">'+(nn>1?'Panel: <b>'+L.b.w.toFixed(1)+' × '+L.b.h.toFixed(1)+' mm</b>, '+nn+' kart. Aralığı freze çapından ('+P.mill.dia+' mm) en az 1 mm büyük tut.':'Çoğaltmak için adet değerlerini artır.')+'</div>'+
       (nn>1&&A.gx<P.mill.dia+0.5&&A.nx>1||nn>1&&A.gy<P.mill.dia+0.5&&A.ny>1?'<div class="warn" style="margin-top:6px">Kartlar arası boşluk kesim frezesi için dar; kenar kesimi komşu karta değebilir.</div>':'')+'</div>';
   }
   h+=placePart();
@@ -770,7 +770,7 @@ function panelPcbFile(){
   h+='<div><h3>Tanınan katmanlar</h3><div class="pcbroles">'+M.roles.map(function(r){
     var sel=(PM.fl&&PM.fl.some(function(f){return f.name===r.name;}))?'<select class="prsel" data-prole="'+esc(r.name)+'">'+PROLE_OPT.map(function(o){return '<option value="'+o[0]+'"'+(((PM.force||{})[r.name]||'auto')===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>':'';
     return '<div class="prow'+(PUSED[r.role]?'':' off')+'"><span class="pn">'+esc(r.name)+'</span><b>'+PROLE[r.role]+'</b><small>'+esc(r.info||'')+'</small>'+sel+'</div>';
-  }).join('')+'</div><div class="note" style="margin-top:6px">Kart ölçüsü: <b>'+L.bs.w.toFixed(2)+' × '+L.bs.h.toFixed(2)+' mm</b>'+(L.arr.nx*L.arr.ny>1?' · panel '+L.b.w.toFixed(1)+' × '+L.b.h.toFixed(1)+' mm ('+(L.arr.nx*L.arr.ny)+' kart)':'')+(M.outline.length?'':' (kart kenarı dosyası yok, bakır sınırı)')+'. Hangi katmanın işleneceğini İşleme sayfasında seçersin.</div></div>';
+  }).join('')+'</div><div class="note keep" style="margin-top:6px">Kart ölçüsü: <b>'+L.bs.w.toFixed(2)+' × '+L.bs.h.toFixed(2)+' mm</b>'+(L.arr.nx*L.arr.ny>1?' · panel '+L.b.w.toFixed(1)+' × '+L.b.h.toFixed(1)+' mm ('+(L.arr.nx*L.arr.ny)+' kart)':'')+(M.outline.length?'':' (kart kenarı dosyası yok, bakır sınırı)')+'. Hangi katmanın işleneceğini İşleme sayfasında seçersin.</div></div>';
   return h;
 }
 function panelPcbPlace(){
@@ -834,7 +834,7 @@ function pcbStageCard(st){
   var d=st.def,g=st.gen,cur=pcbCur()===st,h='<div class="pstage'+(cur?' cur':'')+'"><div class="pt"><b>'+esc(d.title)+'</b></div>';
   if(!g){h+=(st.warn||[]).map(function(w){return '<div class="warn">'+esc(w)+'</div>';}).join('')+'</div>';return h;}
   var s=g.stats||{},tools=(st.bits||[]).map(function(b){return b.name;});
-  h+='<div class="note">'+g.lines.length+' satır, yaklaşık '+Math.max(1,Math.round(s.timeMin||0))+' dk, '+tools.length+' takım:<br>'+tools.map(esc).join('<br>')+'</div>';
+  h+='<div class="note keep">'+g.lines.length+' satır, yaklaşık '+Math.max(1,Math.round(s.timeMin||0))+' dk, '+tools.length+' takım:<br>'+tools.map(esc).join('<br>')+'</div>';
   var ws=(g.warnings||[]).concat(st.warn||[]);
   if(ws.length)h+='<div class="warn"><ul>'+ws.slice(0,6).map(function(w){return '<li>'+esc(w)+'</li>';}).join('')+'</ul></div>';
   h+='<div class="actions"><button class="btn sm" data-act="pcbstage:'+d.id+'">Önizle</button><button class="btn sm" data-act="pcbsim:'+d.id+'">Simüle et</button><button class="btn sm" data-act="pcbcopy:'+d.id+'">Kopyala</button><button class="btn sm" data-act="pcbdl:'+d.id+'">İndir</button><button class="btn sm primary" data-act="pcbsend:'+d.id+'">Makineye gönder</button></div></div>';

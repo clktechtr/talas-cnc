@@ -106,7 +106,7 @@ function renderTabs(){
   tb.innerHTML=t.map(function(x){return '<button role="tab" data-tab="'+x[0]+'" aria-selected="'+(x[0]===V.tab)+'">'+x[1]+'</button>';}).join('');
   tb.style.display=t.length>1?'':'none';
 }
-var GRP_CLOSED=/^(Otomatik yerleştir|Yüzey düzeltme|Çalışma alanı|Proje dosyası|Konsol|Bakır temizleme|Delikler$|Kart kenarı kesimi|Genel$|Çalıştırma adımları|Seçili aşamayı elle çalıştır|Bit çapı|GRBL ayarları|GRBL ayar denetimi|Adım\/mm kalibrasyonu|Boole işlemleri|Hizala|Malzeme önerisi|V-inlay|Inlay işi|Tanınan katmanlar|DRC eşikleri|Hizalama \(pim\)|Ayarları yedekle|Varsayılana dön|Ayarlar nerede|Giriş \/ çıkış|G-code)/;
+var GRP_CLOSED=/^(Otomatik yerleştir|Yüzey düzeltme|Çalışma alanı|Proje dosyası|Konsol|Bakır temizleme|Delikler$|Kart kenarı kesimi|Genel$|Çalıştırma adımları|Seçili aşamayı elle çalıştır|Satırdan başlat|Bit çapı|GRBL ayarları|GRBL ayar denetimi|Adım\/mm kalibrasyonu|Boole işlemleri|Hizala|Malzeme önerisi|V-inlay|Inlay işi|Tanınan katmanlar|DRC eşikleri|Hizalama \(pim\)|Ayarları yedekle|Varsayılana dön|Ayarlar nerede|Giriş \/ çıkış|G-code)/;
 var GRP_SHARED=/^(Makine tablası|Malzemenin tablada yeri|Malzeme \(kütük\)|Kütük \(bakır plaka\)|Kartın kütükteki yeri)/;
 var GRP_SKIP=/^(PCB aşaması|Oynatma hızı|Şu anki G-code satırı|Gönderilecek iş)/;
 V.grp=V.grp||{};
@@ -154,8 +154,8 @@ var GRP_RANK={
   'pcb|pjob':[/^Yapılacak/,/^Oluşan/,/^DRC/],
   'pcb|ptool':[/^Kazıma/,/^Delikler/,/^Kart kenarı/,/^Bakır temizleme/,/^DRC eşikleri/],
   'pcb|pmach':[/^Makine tablası/,/^Prob ve uç/,/^Yükseklik haritası/,/^Hizalama \(pim\)/,/^G-code/],
-  'pcb|gcode':[/^PCB iş akışı/,/^Seçili aşama/,/^G-code/],
-  'draw|gcode':[/^Onaylı iş akışı/,/^Gönderilecek/,/^Çalıştır/,/^G-code/],
+  'pcb|gcode':[/^PCB iş akışı/,/^Seçili aşama/,/^İş sırasında/,/^Satırdan/,/^G-code/],
+  'draw|gcode':[/^Onaylı iş akışı/,/^Gönderilecek/,/^Çalıştır/,/^İş sırasında/,/^Satırdan/,/^G-code/],
   'draw|mach':[/^Bağlantı/,/^Elle kontrol/,/^Konsol/],'pcb|mach':[/^Bağlantı/,/^Ön kontrol/,/^Elle kontrol/,/^Konsol/]
 };
 V.order=V.order||{};
@@ -224,9 +224,10 @@ function pcbEmptyHint(){
 function renderPanel(){
   renderTabs();
   var body=$('#panelBody'),t=V.tab,pkey=(V.mode||'draw')+'|'+V.page+'|'+t+(t==='shape'?'|'+V.sel.join(','):'');
-  body.innerHTML=(V.mode==='pcb'&&(t==='sim'||t==='gcode')?pcbStageBar():'')+(/^p(file|place|tool|job|mach)$/.test(t)?panelPcb(t):t==='shape'?panelShape():t==='app'?panelApp():t==='gset'?panelGset():t==='mset'?panelMset():t==='wset'?panelWset():t==='bak'?panelBak():t==='sim'?panelSim():t==='work'?panelWork():t==='bit'?panelBit():t==='gcode'?panelRun():t==='probe'?panelProbe():t==='cal'?panelCal():panelMach());
+  body.innerHTML=(V.mode==='pcb'&&t==='sim'?pcbStageBar():'')+(/^p(file|place|tool|job|mach)$/.test(t)?panelPcb(t):t==='shape'?panelShape():t==='app'?panelApp():t==='gset'?panelGset():t==='mset'?panelMset():t==='wset'?panelWset():t==='bak'?panelBak():t==='sim'?panelSim():t==='work'?panelWork():t==='bit'?panelBit():t==='gcode'?panelRun():t==='probe'?panelProbe():t==='cal'?panelCal():panelMach());
   if(V._lastPanel!==pkey){body.scrollTop=0;V._lastPanel=pkey;}
   groupify(body);
+  kbDecorate(body);
   (function(){
     var pm=V.mode==='pcb',seq=['draw','sim','mach'],nm=pm?{draw:'Kart',sim:'Önizle',mach:'Kazı'}:{draw:'Çizim',cam:'Ayarlar',sim:'Önizle',mach:'Kes'},i=seq.indexOf(V.page);if(i<0)return;
     var d=document.createElement('div');d.className='pgnav';

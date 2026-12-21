@@ -26,7 +26,7 @@ function shapeList(emptyMsg,title){
 }
 function cutSection(sel){
   var s=sel[0],c=s.cut,u=ul(),b=bits(),h='';
-  if(sel.length>1)h+='<div class="note">'+sel.length+' şekil seçili. Ayarlar hepsine uygulanır.</div>';
+  if(sel.length>1)h+='<div class="note keep">'+sel.length+' şekil seçili. Ayarlar hepsine uygulanır.</div>';
   h+='<div class="cutcard"><h3 style="margin:0">Ne yapılacak?</h3><div class="seg two">'+
     '<button data-act="mode:contour" aria-pressed="'+isContour(c.type)+'">Sadece çevreyi kes</button>'+
     '<button data-act="mode:pocket" aria-pressed="'+(c.type==='pocket')+'">İçini boşalt</button>'+
@@ -198,7 +198,7 @@ function panelShape(){
       (s.type==='poly'?fld('Kenar','sh','sides',s.sides||6,{step:1,min:3}):'<span></span>')+
       '</div><div style="margin-top:8px">'+chk('En-boy oranını kilitle','v','lock',V.lock)+'</div></div>';
   }else if(!grp){
-    h+='<div class="note">'+sel.length+' şekil seçili. Kesim ayarları hepsine uygulanır.</div>';
+    h+='<div class="note keep">'+sel.length+' şekil seçili. Kesim ayarları hepsine uygulanır.</div>';
   }
   if(!one)h+=groupSection(sel);
   h+='<div><h3>Hizala (malzemeye göre)</h3><div class="actions">';
@@ -411,7 +411,7 @@ function panelMach(){
   h+='<div class="grid2" style="margin-top:8px"><label class="f"><span>Baud</span><select id="baud"><option value="115200">115200 (GRBL 1.1)</option><option value="9600">9600 (GRBL 0.9)</option></select></label><div class="f"><span>&nbsp;</span><button class="btn primary" id="bConn" data-act="connect"'+(hasSerial?'':' disabled')+'>Bağlan</button></div></div>';
   h+='<div class="stat" style="margin-top:8px"><b id="mState">Bağlı değil</b><small id="mPos">—</small><small id="mWpos"></small></div></div>';
   h+='<div><h3>Ön kontrol</h3><div id="mPre" class="pchk"></div></div>';
-  h+='<div><h3>Elle kontrol</h3><div class="grid2" style="margin-bottom:8px"><label class="f"><span>Adım <em>'+ul()+'</em></span><select id="jstep"><option>0.1</option><option>1</option><option selected>10</option><option>50</option></select></label><label class="f"><span>Hız <em>'+ul()+'/dk</em></span><input id="jfeed" type="number" value="'+D(800)+'"></label></div>'+
+  h+='<div><h3>Elle kontrol</h3><div class="grid2" style="margin-bottom:8px"><label class="f"><span>Adım <em>'+ul()+'</em></span><select id="jstep">'+['0.1','1','10','50'].map(function(v){return '<option'+(+v===(M.jogStep||10)?' selected':'')+'>'+v+'</option>';}).join('')+'</select></label><label class="f"><span>Hız <em>'+ul()+'/dk</em></span><input id="jfeed" type="number" value="'+(M.jogFeed!=null?M.jogFeed:D(800))+'"></label></div>'+
     '<div class="jog"><span></span><button class="btn" data-act="jog:Y:1" style="grid-area:yp">Y+</button><span></span><button class="btn" data-act="jog:Z:1" style="grid-area:zp">Z+</button>'+
     '<button class="btn" data-act="jog:X:-1" style="grid-area:xm">X−</button><span></span><button class="btn" data-act="jog:X:1" style="grid-area:xp">X+</button><span></span>'+
     '<span></span><button class="btn" data-act="jog:Y:-1" style="grid-area:ym">Y−</button><span></span><button class="btn" data-act="jog:Z:-1" style="grid-area:zm">Z−</button></div>'+
@@ -423,18 +423,24 @@ function panelMach(){
   h+='<div><h3>Konsol</h3><pre class="log" id="mLog"></pre><div class="actions" style="margin:6px 0"><button class="btn sm" data-act="mlogcopy">Konsolu kopyala</button></div><div class="grid2"><label class="f full"><span>Komut gönder</span><input id="mCmd" type="text" placeholder="$$  veya  G0 X10" autocomplete="off"></label></div></div>';
   return h;
 }
+function stageSelHtml(){
+  if(V.mode!=='pcb'||!PM)return '';
+  var l=pcbStages().filter(function(x){return x.gen;});if(!l.length)return '';
+  var cur=pcbCur();
+  return '<label class="f" style="margin-bottom:8px"><span>Çalıştırılacak aşama</span><select id="stageSel">'+l.map(function(x){return '<option value="'+x.def.id+'"'+(cur&&x.def.id===cur.def.id?' selected':'')+'>'+esc(x.def.title)+'</option>';}).join('')+'</select></label>';
+}
 function panelRun(){
   var h=(V.mode==='pcb'?pcbWizHtml():drawWizHtml())+jobSummary();
-  h+='<div><h3>'+(V.mode==='pcb'?'Seçili aşamayı elle çalıştır':'Çalıştır')+'</h3><div class="actions"><button class="btn primary" data-act="run">Kesimi başlat</button><button class="btn" data-act="hold">Duraklat</button><button class="btn" data-act="resume">Devam</button><button class="btn danger" data-act="stop">Durdur</button></div>'+
-    '<div class="actions" style="margin-top:6px"><button class="btn primary" data-act="tcresume">Bit değişti, devam et</button></div>'+
-    '<div class="bar" style="margin-top:10px"><i id="mBar"></i></div><div class="note" id="mProg" style="margin-top:4px">Hazır değil.</div>'+
-    '<div style="margin-top:10px"><h3 style="margin:0 0 6px">İş sırasında ayar (override)</h3>'+
+  h+='<div><h3>İş sırasında ayar (override)</h3>'+
     '<div class="ovrow"><span>İlerleme</span><button class="btn sm" data-act="ov:f:-10">−10</button><button class="btn sm" data-act="ov:f:-1">−1</button><button class="btn sm" data-act="ov:f:0">100%</button><button class="btn sm" data-act="ov:f:1">+1</button><button class="btn sm" data-act="ov:f:10">+10</button></div>'+
     '<div class="ovrow"><span>Mil devri</span><button class="btn sm" data-act="ov:s:-10">−10</button><button class="btn sm" data-act="ov:s:-1">−1</button><button class="btn sm" data-act="ov:s:0">100%</button><button class="btn sm" data-act="ov:s:1">+1</button><button class="btn sm" data-act="ov:s:10">+10</button></div>'+
     '<div class="ovrow r3"><span>Hızlı hareket</span><button class="btn sm" data-act="ov:r:50">50%</button><button class="btn sm" data-act="ov:r:25">25%</button><button class="btn sm" data-act="ov:r:0">100%</button></div>'+
-    '<div class="note" id="mOv" style="margin-top:4px"></div><div class="note" style="margin-top:4px">İlerlemeyi %100\'ün üstüne çıkarırsan makine köşelerde yavaşlayamaz, kare daireye yakın yuvarlanır (GRBL ivme ve köşe hızı sınırı). Hassas işte (PCB, küçük şekiller) %100 veya altında çalış. Yuvarlanma varsa $120/$121 (ivme) değerlerini kontrol et.</div></div>'+
-    '<div style="margin-top:10px"><h3 style="margin:0 0 6px">Satırdan başlat</h3><div class="grid2"><label class="f"><span>G-code satırı</span><input id="mFrom" type="number" min="1" step="1" value="1"></label><div class="f"><span>&nbsp;</span><button class="btn" data-act="runfrom">Bu satırdan başlat</button></div></div>'+
-    '<div class="note">İş yarıda kaldıysa: mil açılır, güvenli Z\'ye çıkılır, o satıra kadarki son X/Y konumuna gidilir, son derinliğe inilir ve kesim oradan sürer. Önce Z ve XY sıfırının bozulmadığından emin ol.</div></div></div>';
+    '<div class="note keep" id="mOv" style="margin-top:4px"></div><div class="note" style="margin-top:4px">İlerlemeyi %100\'ün üstüne çıkarırsan makine köşelerde yavaşlayamaz, kare daireye yakın yuvarlanır (GRBL ivme ve köşe hızı sınırı). Hassas işte (PCB, küçük şekiller) %100 veya altında çalış. Yuvarlanma varsa $120/$121 (ivme) değerlerini kontrol et.</div></div>';
+  h+='<div><h3>'+(V.mode==='pcb'?'Seçili aşamayı elle çalıştır':'Çalıştır')+'</h3>'+stageSelHtml()+'<div class="actions"><button class="btn primary" data-act="run">Kesimi başlat</button><button class="btn" data-act="hold">Duraklat</button><button class="btn" data-act="resume">Devam</button><button class="btn danger" data-act="stop">Durdur</button></div>'+
+    '<div class="actions" style="margin-top:6px"><button class="btn primary" data-act="tcresume">Bit değişti, devam et</button></div>'+
+    '<div class="bar" style="margin-top:10px"><i id="mBar"></i></div><div class="note keep" id="mProg" style="margin-top:4px">Hazır değil.</div></div>'+
+    '<div><h3>Satırdan başlat</h3><div class="grid2"><label class="f"><span>G-code satırı</span><input id="mFrom" type="number" min="1" step="1" value="1"></label><div class="f"><span>&nbsp;</span><button class="btn" data-act="runfrom">Bu satırdan başlat</button></div></div>'+
+    '<div class="note">İş yarıda kaldıysa: mil açılır, güvenli Z\'ye çıkılır, o satıra kadarki son X/Y konumuna gidilir, son derinliğe inilir ve kesim oradan sürer. Önce Z ve XY sıfırının bozulmadığından emin ol.</div></div>';
   h+='<div><h3>G-code</h3><div id="gcWrap"></div></div>';
   return h;
 }

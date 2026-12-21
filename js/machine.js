@@ -38,16 +38,91 @@ function mChip(){
   c.title=on?'Makine: '+(s||'bağlı'):'Makine bağlı değil: Bağlantı sekmesini aç';
 }
 function themeApply(th){document.documentElement.dataset.theme=th;try{localStorage.setItem('talas-theme',th);}catch(e){}render();renderPv();}
+/* ---------- Makine klavye kısayolları (özelleştirilebilir, tarayıcıda saklanır) ---------- */
+var KB_ACTS=[
+  ['Hareket',[['jog:X:-1','X− (sola)'],['jog:X:1','X+ (sağa)'],['jog:Y:1','Y+ (ileri)'],['jog:Y:-1','Y− (geri)'],['jog:Z:1','Z+ (yukarı)'],['jog:Z:-1','Z− (aşağı)']]],
+  ['Sıfır noktası',[['zeroxy','XY sıfırla'],['zeroz','Z sıfırla'],['zero','XYZ sıfırla'],['gozero','Sıfıra git'],['lift','Z yukarı (güvenli Z)'],['home','Home ($H)']]],
+  ['Mil ve kilit',[['unlock','Kilidi aç ($X)'],['spindle:on','Mili aç'],['spindle:off','Mili kapat']]],
+  ['İş',[['hold','Duraklat'],['resume','Devam'],['run','Kesimi başlat'],['stop','Durdur / acil durdur'],['tcresume','Bit değişti, devam et']]]
+];
+var KB_DEF={'jog:X:-1':'ArrowLeft','jog:X:1':'ArrowRight','jog:Y:1':'ArrowUp','jog:Y:-1':'ArrowDown','jog:Z:1':'PageUp','jog:Z:-1':'PageDown','unlock':'Space','zeroz':'Z','zeroxy':'X','hold':'P','resume':'R','lift':'U'};
+function kbMap(){
+  var m=Object.assign({},KB_DEF),o=null;
+  try{o=JSON.parse(localStorage.getItem('talas-keys')||'null');}catch(e){}
+  if(o)Object.keys(o).forEach(function(k){if(o[k])m[k]=o[k];else delete m[k];});
+  return m;
+}
+function kbSave(m){
+  var o={};
+  KB_ACTS.forEach(function(g){g[1].forEach(function(a){var id=a[0];if((m[id]||'')!==(KB_DEF[id]||''))o[id]=m[id]||'';});});
+  try{localStorage.setItem('talas-keys',JSON.stringify(o));}catch(e){}
+}
+function kbStr(e){
+  var k=e.key;if(k==='Control'||k==='Shift'||k==='Alt'||k==='Meta'||k==='Dead')return '';
+  if(k===' ')k='Space';else if(k.length===1)k=k.toUpperCase();
+  return (e.ctrlKey||e.metaKey?'Ctrl+':'')+(e.altKey?'Alt+':'')+(e.shiftKey?'Shift+':'')+k;
+}
+var KB_NAMES={ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',PageUp:'Page Up',PageDown:'Page Down'};
+function kbLabel(k){return k?k.split('+').map(function(x){return KB_NAMES[x]||x;}).join('+'):'—';}
+/* Makine sayfasında kısayol tuşu: true dönerse olay tüketildi */
+function kbHandle(e){
+  if(V.page!=='mach'||PW.dlg||document.querySelector('.kbdlg'))return false;
+  var ks=kbStr(e);if(!ks)return false;
+  var m=kbMap(),a=null;
+  Object.keys(m).some(function(id){if(m[id]===ks){a=id;return true;}return false;});
+  if(!a)return false;
+  e.preventDefault();
+  if(e.repeat)return true;
+  var i=a.indexOf(':'),nm=i<0?a:a.slice(0,i),arg=i<0?'':a.slice(i+1);
+  machAction(nm,arg);
+  return true;
+}
+function kbDecorate(root){
+  var m=kbMap();
+  root.querySelectorAll('[data-act]').forEach(function(b){var k=m[b.dataset.act];if(k)b.title='Kısayol: '+kbLabel(k);});
+}
+function kbOpen(){
+  var old=document.querySelector('.kbdlg');if(old)old.remove();
+  var d=document.createElement('div');d.className='kbdlg';d.setAttribute('role','dialog');
+  var cap=null;
+  function draw(){
+    var m=kbMap();
+    d.innerHTML='<div class="kbcard"><h4>Klavye kısayolları</h4><div class="note keep">Makine sayfasında (Kazı / Kes) geçerli. Değiştirmek için tuş kutusuna bas, sonra yeni tuşa. Aynı tuş başka işe atanmışsa oradan alınır.</div>'+
+      KB_ACTS.map(function(g){return '<div class="kbg"><b>'+g[0]+'</b>'+g[1].map(function(a){var id=a[0];return '<div class="kbr"><span>'+a[1]+'</span><button class="btn sm kbk'+(cap===id?' cap':'')+'" data-kb="'+id+'">'+(cap===id?'Tuşa bas…':kbLabel(m[id]))+'</button><button class="btn sm" data-kbx="'+id+'" title="Temizle">✕</button></div>';}).join('')+'</div>';}).join('')+
+      '<div class="kbg"><b>Çizim sayfası (sabit)</b><div class="note keep">V Seç · R Dikdörtgen · E Daire · P Çokgen · T Metin · L Çizgi · X Buda · N Düğüm · H Kaydır · M Ölç · Ctrl+Z Geri al · Ctrl+Y İleri al · Ctrl+O Proje aç · ok tuşları seçili şekli 1 mm kaydırır (Shift: ızgara adımı)</div></div>'+
+      '<div class="actions" style="margin-top:10px"><button class="btn sm" data-kbreset>Varsayılana dön</button><button class="btn primary" data-kbclose>Kapat</button></div></div>';
+  }
+  function close(){document.removeEventListener('keydown',kd,true);d.remove();}
+  function setKey(id,key){
+    var m=kbMap();
+    if(key)Object.keys(m).forEach(function(o){if(o!==id&&m[o]===key)delete m[o];});
+    if(key)m[id]=key;else delete m[id];
+    kbSave(m);
+  }
+  function kd(e){
+    if(!cap){if(e.key==='Escape'){e.preventDefault();close();}return;}
+    e.preventDefault();e.stopPropagation();
+    if(e.key==='Escape'){cap=null;draw();return;}
+    var ks=kbStr(e);if(!ks)return;
+    setKey(cap,ks);cap=null;draw();
+  }
+  d.addEventListener('click',function(e){
+    var t=e.target;
+    if(t===d||t.closest('[data-kbclose]')){close();return;}
+    var b=t.closest('[data-kb]');if(b){cap=b.dataset.kb;draw();return;}
+    var x=t.closest('[data-kbx]');if(x){setKey(x.dataset.kbx,'');cap=null;draw();return;}
+    if(t.closest('[data-kbreset]')){try{localStorage.removeItem('talas-keys');}catch(er){}cap=null;draw();}
+  });
+  document.addEventListener('keydown',kd,true);
+  draw();document.body.appendChild(d);
+}
 function menuAction(arg){
   if(arg==='conn')pcbGoTab('mach','mach');
   else if(arg==='flow')pcbGoTab('mach','gcode');
   else if(arg==='probe')pcbGoTab('mach','probe');
   else if(arg==='cal')pcbGoTab('cam',V.mode==='pcb'?'pmach':'mset');
   else if(arg==='theme'){var cur=document.documentElement.dataset.theme||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');themeApply(cur==='dark'?'light':'dark');}
-  else if(arg==='keys'){
-    var rows=[['V','Seç'],['R','Dikdörtgen'],['E','Daire / elips'],['P','Çokgen'],['T','Metin'],['L','Çizgi'],['X','Buda'],['N','Düğüm düzenle'],['Ctrl+Z','Geri al'],['Ctrl+Y','İleri al'],['Ctrl+O','Proje aç']];
-    pcbAsk('Klavye kısayolları','<div style="display:grid;grid-template-columns:auto 1fr;gap:6px 16px">'+rows.map(function(r){return '<kbd style="font:500 12px var(--mono)">'+r[0]+'</kbd><span>'+r[1]+'</span>';}).join('')+'</div>','Kapat');
-  }
+  else if(arg==='keys')kbOpen();
   else if(arg==='about')pcbAsk('Talaş hakkında','Çizim ve PCB (Gerber) işlerini hazırlayıp GRBL tabanlı CNC makineye gönderen araç. Proje ve ayarlar bu tarayıcıda saklanır; ayarları Ayarlar → Uygulama sekmesinden yedekleyebilirsin.','Kapat');
 }
 /* G10 L20 sonrası: GRBL yeni WCO'yu geç bildirir; ekran hemen doğru görünsün diye yerelde de güncelle */
@@ -224,7 +299,7 @@ function machAction(a,arg){
   if(a==='disconnect'){mDisconnect();return;}
   if(!M.port){if(['ov','runfrom','tcresume','jog','zero','zeroxy','zeroz','gozero','lift','home','spindle','unlock','run','hold','resume','stop'].indexOf(a)>=0)toast('Önce makineye bağlan.');return;}
   if(a==='jog'){
-    var p=arg.split(':'),st=parseFloat($('#jstep').value)*U(),f=parseFloat($('#jfeed').value)*U()||800;
+    var p=arg.split(':'),je=$('#jstep'),jf=$('#jfeed'),st=(je?parseFloat(je.value):M.jogStep||10)*U(),f=(jf?parseFloat(jf.value):M.jogFeed||800)*U()||800;
     runLines(['G21','G91','G1 '+p[0]+(+p[1]*st)+' F'+f,'G90']);return;
   }
   if(a==='zero'){runLines(['G54','G10 L20 P1 X0 Y0 Z0']);wcoApply([0,0,0]);toast('Sıfır noktası bu konum olarak ayarlandı.');return;}
@@ -275,3 +350,8 @@ function machAction(a,arg){
     mlog('# DURDUR (soft reset)');M.err='Durduruldu. Devam etmeden önce sıfır noktasını kontrol et.';mProg();return;
   }
 }
+
+/* Elle kontrol adım/hız seçimi sekme değişse de korunur (klavye kısayolları da bunu kullanır) */
+function jogRemember(e){if(e.target.id==='jstep')M.jogStep=parseFloat(e.target.value)||10;else if(e.target.id==='jfeed')M.jogFeed=parseFloat(e.target.value)||800;}
+document.getElementById('panelBody').addEventListener('change',jogRemember);
+document.getElementById('panelBody').addEventListener('input',jogRemember);

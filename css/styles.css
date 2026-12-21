@@ -447,3 +447,13 @@ body{padding-left:0;padding-right:0}
 .mb2.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
 .mfull{width:100%}
 .mnote{margin-top:10px}.mnote summary{cursor:pointer;color:var(--muted);font-size:12px}
+
+/* Açıklama yazılarını gizle (Ayarlar → Uygulama) */
+html[data-hints="off"] #panelBody .note:not(.keep):not([id]),html[data-hints="off"] #panelBody .mnote{display:none}
+/* Kısayol düzenleyici */
+.kbdlg{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}
+.kbcard{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:16px;max-width:460px;width:100%;max-height:90vh;overflow:auto}
+.kbcard h4{margin:0 0 8px;font-size:16px}
+.kbg{margin-top:12px}.kbg>b{display:block;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.kbr{display:grid;grid-template-columns:1fr 120px 34px;gap:6px;align-items:center;padding:3px 0}
+.kbk{font-family:var(--mono);justify-content:center}.kbk.cap{background:var(--accent);color:var(--accent-fg)}

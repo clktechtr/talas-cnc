@@ -260,7 +260,7 @@ function pcbWizHtml(){
   });
   h+='</ol><div class="actions"><button class="btn primary go-big" data-act="pcbwiz:start"'+(PW.run?' disabled':'')+'>▶ '+(PW.i>0&&PW.i<steps.length?'Adım '+(PW.i+1)+' ile devam et':'İş akışını başlat')+'</button><button class="btn" data-act="pcbwiz:reset"'+(PW.run?' disabled':'')+'>Baştan</button><button class="btn" data-act="hold">Duraklat</button><button class="btn" data-act="resume">Sürdür</button><button class="btn danger" data-act="pcbwiz:stop">Durdur</button></div>'+dryBtn()+
     '<div class="note" style="margin-top:8px">Prob ayarları (plaka kalınlığı, hız, uç değiştirme yüksekliği) <b>Ayarlar → Makine ve prob</b> altında. <button class="btn sm" data-act="pcbquick:probecfg">Aç</button></div>'+
-    '<div class="note" style="margin-top:6px">Yükseklik haritası: '+(P.useHm?'açık. Alt: '+(PHMS.bottom?'var':'yok')+', üst: '+(PHMS.top?'var':'yok')+'.':'kapalı (İşleme sekmesinden aç).')+'</div>'+
+    '<div class="note keep" style="margin-top:6px">Yükseklik haritası: '+(P.useHm?'açık. Alt: '+(PHMS.bottom?'var':'yok')+', üst: '+(PHMS.top?'var':'yok')+'.':'kapalı (İşleme sekmesinden aç).')+'</div>'+
     (PHMS.top||PHMS.bottom?'<div class="actions" style="margin-top:6px"><button class="btn sm" data-act="pcbwiz:hmclear">Haritaları sil</button></div>':'')+'</div>';
   return h;
 }

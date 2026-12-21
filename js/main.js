@@ -69,11 +69,16 @@ function panelApp(){
     '<div class="f"><span>Tema</span><div class="seg two"><button data-act="theme:light" aria-pressed="'+(th==='light')+'">Açık</button><button data-act="theme:dark" aria-pressed="'+(th==='dark')+'">Koyu</button></div></div>'+
     '<div class="f" style="margin-top:8px"><span>Ekran düzeni</span><div class="seg two"><button data-act="layoutset:landscape" aria-pressed="'+(!pl)+'">▭ Yatay</button><button data-act="layoutset:portrait" aria-pressed="'+pl+'">▯ Dikey (15,6" portre)</button></div></div>'+
     '<div style="margin-top:8px">'+chk('Çalışma alanında ölçüleri göster','set','dims',!!S.set.dims)+'</div>'+
+    '<div style="margin-top:8px"><label class="chk"><input type="checkbox" data-act="hints"'+(hintsOn()?' checked':'')+'>Açıklama yazılarını göster</label></div>'+
     '<div class="note" style="margin-top:6px">Yatay / dikey düzeni üst çubuktaki düğmeyle de değiştirebilirsin. Paneli ayırıcı çubuğu sürükleyerek büyütüp küçültebilirsin.</div></div>'+
+    '<div><h3>Klavye kısayolları</h3><div class="note">Makine sayfasında ok tuşlarıyla X/Y, Page Up/Down ile Z hareketi, Boşluk ile kilit açma gibi kısayollar var. Hepsi değiştirilebilir, istediğin düğmeye tuş atayabilirsin.</div><div class="actions" style="margin-top:8px"><button class="btn sm" data-act="mn:keys">Kısayolları düzenle</button></div></div>'+
     '<div><h3>Menü düzeni</h3><div class="note">Panel gruplarının başındaki ⠿ tutamağıyla gruplar sürüklenip istediğin sıraya konur. Sıra bu tarayıcıda saklanır.</div>'+
     '<div class="actions" style="margin-top:8px"><button class="btn sm" data-act="grpreset">Tüm menü sıralarını sıfırla</button></div></div>'+
     panelBak();
 }
+function hintsOn(){try{return localStorage.getItem('talas-hints')!=='off';}catch(e){return true;}}
+function hintsApply(){document.documentElement.dataset.hints=hintsOn()?'on':'off';}
+hintsApply();
 function setLayout(m){
   try{localStorage.setItem('talas-layout',m);}catch(e){}
   applyLayout(m,true);renderPanel();
@@ -193,6 +198,7 @@ document.addEventListener('click',function(e){
     case 'layoutset':setLayout(arg);break;
     case 'theme':themeApply(arg);renderPanel();break;
     case 'settings':toggleSettings();break;
+    case 'hints':try{localStorage.setItem('talas-hints',b.checked?'on':'off');}catch(er){}hintsApply();break;
     case 'grpreset':V.order={};grpOrderSave();renderPanel();toast('Menü sıraları varsayılana döndü.');break;
     case 'pickone':V.sel=[arg];render();renderPanel();break;
     case 'gotab':{var gi=arg.indexOf(':');if(gi>0)pcbGoTab(arg.slice(0,gi),arg.slice(gi+1));else{V.tab=arg;V.tabs[V.page]=arg;renderPanel();}break;}
@@ -241,6 +247,7 @@ document.addEventListener('keydown',function(e){
   var tg=e.target&&e.target.tagName;
   if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT')return;
   var k=e.key,ctrl=e.ctrlKey||e.metaKey;
+  if(kbHandle(e))return;
   if(k===' '){V.space=true;e.preventDefault();return;}
   if(ctrl&&k.toLowerCase()==='z'){e.preventDefault();e.shiftKey?redo():undo();return;}
   if(ctrl&&k.toLowerCase()==='y'){e.preventDefault();redo();return;}
@@ -261,7 +268,10 @@ document.addEventListener('keydown',function(e){
   var map={v:'select',r:'rect',e:'ellipse',p:'poly',l:'line',h:'hand',m:'measure',t:'text',x:'trim',n:'node'};
   if(!ctrl&&map[k.toLowerCase()])setTool(map[k.toLowerCase()]);
 });
-document.addEventListener('keyup',function(e){if(e.key===' ')V.space=false;});
+document.addEventListener('keyup',function(e){
+  if(V.page==='mach'&&!PW.dlg){var tg=e.target&&e.target.tagName;if(tg!=='INPUT'&&tg!=='TEXTAREA'&&tg!=='SELECT'){var ks=kbStr(e),m=kbMap();if(ks&&Object.keys(m).some(function(i){return m[i]===ks;}))e.preventDefault();}}
+  if(e.key===' ')V.space=false;
+});
 
 
 /* ---------- Başlangıç ---------- */

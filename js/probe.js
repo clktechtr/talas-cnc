@@ -125,7 +125,7 @@ function askZZeroDialog(P,z1,z2,label){
       '<div class="pwb">'+
         '<div>Uç parçaya / plakaya dokundu ve <b>bu konumda bekliyor</b> (yukarı kaldırılmadı). <b>Z sıfırlama ayarlansın mı?</b></div>'+
         '<div class="pwbit" id="pwPos">Konum: bekleniyor</div>'+
-        '<div class="note">Ölçüm farkı: <b>'+zdiff.toFixed(3)+' mm</b> · Ayarlı plaka kalınlığı: <b>'+D(P.thick)+' '+ul()+'</b></div>'+
+        '<div class="note keep">Ölçüm farkı: <b>'+zdiff.toFixed(3)+' mm</b> · Ayarlı plaka kalınlığı: <b>'+D(P.thick)+' '+ul()+'</b></div>'+
         '<div class="zpctrl">'+
           '<div class="zpstep-row"><span>Z ince ayar adımı (mm)</span><input type="number" id="zpStep" min="0.001" step="0.05" value="0.1"></div>'+
           '<div class="zpsteps">'+[0.01,0.05,0.1,0.5,1,5].map(function(v){return '<button type="button" class="btn sm" data-zstep="'+v+'" aria-pressed="'+(v===step)+'">'+v+'</button>';}).join('')+'</div>'+
