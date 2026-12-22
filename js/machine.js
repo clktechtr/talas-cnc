@@ -186,7 +186,8 @@ function onLine(l){
     var m=/^<([A-Za-z]+)/.exec(l);if(m)M.state=m[1];
     var q=/(MPos|WPos):\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(l),wc=/WCO:\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(l),ov=/Ov:\s*(\d+),(\d+),(\d+)/.exec(l),fs=/FS:\s*(\d+),(\d+)/.exec(l);
     if(wc)M.wco=[+wc[1],+wc[2],+wc[3]];
-    var pnm=/Pn:([A-Z]+)/.exec(l);M.pins=pnm?pnm[1]:'';M.gotStatus=true;
+    var pnm=/Pn:([A-Z]+)/.exec(l);M.pins=pnm?pnm[1]:'';
+    if(!M.gotStatus){M.gotStatus=true;if(!M.running&&!Object.keys(M.set||{}).length)setTimeout(function(){if(M.port&&!M.running&&!M.busy)runLines(['$$']).then(afterProbeUI);},400);}
     if(ov)M.ov={f:+ov[1],r:+ov[2],s:+ov[3]};
     if(fs)M.fs={f:+fs[1],s:+fs[2]};
     else{var f2=/F:\s*(\d+)/.exec(l);if(f2)M.fs={f:+f2[1],s:M.fs?M.fs.s:0};}

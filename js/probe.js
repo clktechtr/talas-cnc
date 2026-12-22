@@ -10,7 +10,7 @@ function grblCheck(){
   if(!Object.keys(s).length)return null;
   if(g(32)===1)w.push('$32=1 (lazer modu) açık. Freze için $32=0 yap, yoksa devir ve Z hareketi bozulur.');
   if(g(20)===1&&g(22)===0)w.push('$20=1 (soft limit) açık ama $22=0 (home kapalı). Error:10 verir. Önce $22=1 yap veya $20=0 yap.');
-  if(g(21)===1&&g(5)==null)w.push('$21=1 (hard limit) açık. Limit kablolarında parazit varsa sahte ALARM:1 çıkar. 100 nF kondansatör ve blendajlı kablo kullan.');
+  if(g(21)===1)w.push('$21=1 (hard limit) açık'+(g(22)===0?' ama home kapalı ($22=0), yani muhtemelen limit anahtarın yok':'')+'. Boştaki limit pinleri parazit yakalar; sahte ALARM:1 veya ani duruş olabilir. Limit anahtarı yoksa kapat (aşağıdaki düğme); varsa 100 nF kondansatör ve blendajlı kablo kullan.');
   for(i=0;i<3;i++){
     var st=g(100+i),mx=g(110+i);
     if(st>0&&mx>0){
@@ -28,7 +28,8 @@ function grblCheck(){
 }
 function grblCheckHtml(){
   var w=grblCheck();if(w==null)return '';
-  return '<div><h3>GRBL ayar denetimi</h3>'+(w.length?'<div class="warn"><ul>'+w.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>':'<div class="note">$$ ayarlarında bilinen bir sorun bulunmadı (lazer modu, home/soft limit, 30 kHz adım frekansı, hız sınırları).</div>')+'</div>';
+  var hl=M.set&&+M.set['21']===1;
+  return '<div><h3>GRBL ayar denetimi</h3>'+(w.length?'<div class="warn"><ul>'+w.map(function(x){return '<li>'+esc(x)+'</li>';}).join('')+'</ul></div>':'<div class="note">$$ ayarlarında bilinen bir sorun bulunmadı (lazer modu, home/soft limit, 30 kHz adım frekansı, hız sınırları).</div>')+(hl?'<div class="actions" style="margin-top:6px"><button class="btn" data-act="hl0">Hard limit\'i kapat ($21=0)</button></div><div class="note">Limit anahtarın yoksa kapat; sorun geçerse parazit buradaydı. Anahtarın varsa kapatma.</div>':'')+'</div>';
 }
 function afterProbeUI(){if(V.tab==='probe'||V.tab==='cal'||V.tab==='mach'||V.tab==='gcode')renderPanel();}
 async function mIdleWait(){var t0=Date.now();while(M.running&&Date.now()-t0<60000)await pcbSleep(100);}
@@ -488,3 +489,11 @@ panelBody.addEventListener('keydown',function(e){
 });
 window.addEventListener('beforeunload',function(){clearInterval(M.poll);});
 
+
+/* Hard limit kapat ($21=0): parazit testi */
+async function hardLimitOff(){
+  if(!needConn()||M.busy||M.running)return;
+  if(!confirm('Hard limit kapatılsın mı ($21=0)? Makinede limit anahtarı varsa koruma gider.'))return;
+  if(await sendCmd('$21=0')){M.set['21']='0';toast('$21=0 yazıldı. Hard limit kapalı.');}else toast('Yazılamadı: '+(M.err||'bilinmeyen hata'));
+  afterProbeUI();
+}

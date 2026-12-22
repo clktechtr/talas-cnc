@@ -171,6 +171,7 @@ document.addEventListener('click',function(e){
     case 'hmexport':if(S.hm)download(safeName()+'.heightmap.json',JSON.stringify(S.hm),'application/json');break;
     case 'hmimport':$('#hmFile').click();break;
     case 'hmdemo':hmDemo();break;
+    case 'hl0':hardLimitOff();break;
     case 'calread':readSettings();break;
     case 'caltest':calTest();break;
     case 'calapply':calApply();break;
