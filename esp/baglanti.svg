@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 470" font-family="system-ui,Arial,sans-serif" font-size="14">
+<rect width="760" height="470" fill="#fff"/>
+<text x="20" y="28" font-size="18" font-weight="700">Arduino UNO (GRBL) ↔ ESP32-S2 mini bağlantısı</text>
+<rect x="30" y="60" width="250" height="250" rx="10" fill="#e8f1fb" stroke="#1d63c6" stroke-width="2"/>
+<text x="155" y="88" text-anchor="middle" font-weight="700">Arduino UNO + CNC shield</text>
+<text x="45" y="140">D1 (TX)</text><text x="45" y="200">D0 (RX)</text><text x="45" y="260">GND</text><text x="45" y="292">A0/A1: ops. fiziksel butonlar</text>
+<rect x="480" y="60" width="250" height="250" rx="10" fill="#e9f7ee" stroke="#2b7a4b" stroke-width="2"/>
+<text x="605" y="88" text-anchor="middle" font-weight="700">ESP32-S2 mini (ESP3D)</text>
+<text x="495" y="140">GPIO37 (RX)</text><text x="495" y="200">GPIO39 (TX)</text><text x="495" y="260">GND</text><text x="495" y="292">USB-C: ayrı 5 V adaptör</text>
+<!-- TX -> RX with divider -->
+<line x1="110" y1="136" x2="200" y2="136" stroke="#b42318" stroke-width="3"/>
+<rect x="200" y="124" width="70" height="24" fill="#fff" stroke="#333"/><text x="235" y="141" text-anchor="middle">1 kΩ</text>
+<line x1="270" y1="136" x2="480" y2="136" stroke="#b42318" stroke-width="3"/>
+<line x1="380" y1="136" x2="380" y2="170" stroke="#333" stroke-width="2"/>
+<rect x="345" y="170" width="70" height="24" fill="#fff" stroke="#333"/><text x="380" y="187" text-anchor="middle">2 kΩ</text>
+<line x1="380" y1="194" x2="380" y2="256" stroke="#333" stroke-width="2"/>
+<text x="300" y="120" fill="#b42318">UNO TX (5 V) → bölücü → 3,3 V</text>
+<!-- ESP TX -> UNO RX -->
+<line x1="480" y1="196" x2="110" y2="196" stroke="#1d63c6" stroke-width="3"/>
+<text x="250" y="214" fill="#1d63c6">ESP TX (3,3 V) → UNO RX (doğrudan)</text>
+<!-- GND -->
+<line x1="110" y1="256" x2="480" y2="256" stroke="#111" stroke-width="3"/>
+<text x="250" y="276">Ortak GND (zorunlu)</text>
+<rect x="30" y="340" width="700" height="110" rx="8" fill="#fff7e6" stroke="#9a6212"/>
+<text x="45" y="364" font-weight="700">Notlar</text>
+<text x="45" y="386">• ESP'nin 5 V'unu UNO'ya bağlama; ESP'yi kendi USB adaptöründen besle, yalnızca GND ortak.</text>
+<text x="45" y="406">• UNO'nun PC USB'si Talaş ile aynı anda kullanılmaz (D0/D1 ortak). GRBL yüklerken ESP kablolarını çıkar.</text>
+<text x="45" y="426">• Gerçek acil stop: motor ve mil beslemesini kesen mantar buton. WiFi durdurması güvenlik sayılmaz.</text>
+<text x="45" y="444">• ESP3D'de pinler farklıysa (ör. 37/39 yerine kendi build'in) onları kullan.</text>
+</svg>

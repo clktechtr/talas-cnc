@@ -153,7 +153,7 @@ function mHud(){
   if(h._h!==html){h._h=html;h.innerHTML=html;}
 }
 function mRefresh(){
-  mChip();mPre();mHud();
+  mChip();mPre();mHud();if(typeof wheelRefresh==='function')wheelRefresh();
   var st=$('#mState');if(st)st.textContent=M.state;
   var ovT=$('#mOv');if(ovT)ovT.textContent=M.ov?('İlerleme %'+M.ov.f+'  ·  Hızlı %'+M.ov.r+'  ·  Mil %'+M.ov.s):'Override bilgisi henüz gelmedi (iş sırasında görünür).';
   var wpT=$('#mWpos');if(wpT)wpT.textContent=M.wpos?('İş koordinatı  X '+M.wpos[0].toFixed(2)+'  Y '+M.wpos[1].toFixed(2)+'  Z '+M.wpos[2].toFixed(2)):'';
@@ -180,6 +180,7 @@ async function mWrite(s){
 var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
 function onLine(l){
+  if(typeof wheelAck==='function')wheelAck(l.trim());
   M.lastRx=Date.now();if(M.silent){M.silent=false;if(/yanıt vermiyor/.test(M.err||'')){M.err=null;}toast('GRBL yeniden yanıt veriyor.');mRefresh();}
   l=l.trim();if(!l)return;
   if(l[0]==='<'){
@@ -252,12 +253,44 @@ function mReady(){
   if(/^(Hold|Door|Check|Sleep)/i.test(s))return 'Makine "'+s+'" durumunda. Önce Idle durumuna getir (Sürdür veya Reset).';
   return '';
 }
-async function mConnect(){
+/* ---------- WiFi (ESP3D veri WebSocket'i) taşıması: Web Serial ile aynı arayüz ---------- */
+function espPort(host,wsPort){
+  var ws,ctrl,enc=new TextEncoder(),dec=new TextDecoder(),url='ws://'+host+':'+wsPort+'/';
+  var readable=new ReadableStream({start:function(c){ctrl=c;},cancel:function(){try{ws.close();}catch(e){}}});
+  var writable=new WritableStream({write:function(chunk){
+    if(!ws||ws.readyState!==1)throw new Error('ESP bağlantısı yok');
+    ws.send(typeof chunk==='string'?chunk:dec.decode(chunk));
+  }});
+  return {
+    isWifi:true,readable:readable,writable:writable,
+    open:function(){return new Promise(function(res,rej){
+      var done=false,t=setTimeout(function(){if(!done){done=true;try{ws.close();}catch(e){}rej(new Error('ESP yanıt vermedi ('+url+')'));}},6000);
+      try{ws=new WebSocket(url,'arduino');}catch(e){clearTimeout(t);rej(e);return;}
+      ws.onopen=function(){if(!done){done=true;clearTimeout(t);res();}};
+      ws.onerror=function(){if(!done){done=true;clearTimeout(t);rej(new Error('ESP\'ye bağlanılamadı ('+url+'). Sayfa http:// ile ESP\'den açılmış olmalı.'));}};
+      ws.onmessage=function(e){try{ctrl.enqueue(typeof e.data==='string'?enc.encode(e.data):new Uint8Array(e.data));}catch(_){}};
+      ws.onclose=function(){try{ctrl.close();}catch(_){}};
+    });},
+    close:function(){try{ws.close();}catch(e){}return Promise.resolve();}
+  };
+}
+function espHost(){
+  var o={};try{o=JSON.parse(localStorage.getItem('talas-esp')||'{}');}catch(e){}
+  if(!o.host&&/^https?:$/.test(location.protocol)&&location.protocol==='http:'&&location.hostname&&location.hostname!=='localhost')o.host=location.hostname;
+  return {host:o.host||'',port:o.port||8282};
+}
+async function mConnect(wifi){
   try{
     var baud=+($('#baud')?$('#baud').value:115200);
-    M.port=await navigator.serial.requestPort();M.lost=false;M.closing=false;M.gotStatus=false;
+    if(wifi){
+      var eh=($('#espHost')?$('#espHost').value.trim():'')||espHost().host,ep=+($('#espPort')?$('#espPort').value:0)||espHost().port;
+      if(!eh){toast('ESP adresini (IP) yaz.');return;}
+      try{localStorage.setItem('talas-esp',JSON.stringify({host:eh,port:ep}));}catch(_){}
+      M.port=espPort(eh,ep);
+    }else M.port=await navigator.serial.requestPort();
+    M.lost=false;M.closing=false;M.gotStatus=false;
     await M.port.open({baudRate:baud});
-    M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog('# bağlandı ('+baud+' baud)');
+    M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog(M.port.isWifi?'# WiFi ile bağlandı':'# bağlandı ('+baud+' baud)');
     readLoop();
     setTimeout(function(){if(M.port&&!M.gotStatus){mlog('# GRBL yanıt vermedi');toast('GRBL yanıt vermiyor. Doğru portu ve baud hızını (115200) seçtiğinden emin ol.');mRefresh();}},3500);
     M.lastRx=Date.now();M.silent=false;
@@ -316,6 +349,7 @@ async function runLines(lines){
 }
 function machAction(a,arg){
   if(a==='connect'){mConnect();return;}
+  if(a==='connectwifi'){mConnect(true);return;}
   if(a==='disconnect'){mDisconnect();return;}
   if(!M.port){if(['ov','runfrom','tcresume','jog','zero','zeroxy','zeroz','gozero','lift','home','spindle','unlock','run','hold','resume','stop'].indexOf(a)>=0)toast('Önce makineye bağlan.');return;}
   if(a==='jog'){
