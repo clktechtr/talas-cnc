@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talaş Köprü · Port ayarları</title>
+<style>
+:root{--bg:#16191f;--card:#1f242d;--fg:#e8ebf0;--mut:#98a2b3;--ac:#ff6a2b;--ok:#3ecf8e;--bad:#ef5350;--line:#2c333f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 24px;max-width:640px;margin:auto}
+h1{font-size:20px;margin:4px 0 12px}a{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px}
+input,select{width:100%;padding:10px;border-radius:10px;border:1px solid var(--line);background:#12161c;color:var(--fg);font-size:15px}
+button{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:12px 18px;font-size:15px;font-weight:600;cursor:pointer}
+button.sec{background:#2c333f}.row{display:flex;gap:8px}.row>*{flex:1}
+.st{font-size:12px;margin-top:8px}.ok{color:var(--ok)}.bad{color:var(--bad)}.note{color:var(--mut);font-size:12px;margin:6px 0}
+</style></head><body>
+<a href="/">← Geri</a><h1>Port ayarları</h1>
+<div class="note">Her makine için bir USB portu seç, ad ver ve Kaydet'e bas. Port numarası (COM3 gibi) USB girişi değişince değişebilir; seri numarası olan kartlar yine bulunur. Kaydet'ten sonra seri port yeniden açılır (Arduino bir kez resetlenir).</div>
+<div id="devs"></div>
+<div class="row"><button id="save">Kaydet</button><button class="sec" id="ref">Portları yenile</button></div>
+<div class="st" id="msg"></div>
+<script>
+const $=s=>document.querySelector(s);let ports=[],info=null;
+const ST={open:'bağlı',nocfg:'port seçilmedi',error:'açılamadı / USB yok'};
+async function load(){
+  ports=await (await fetch('/api/ports')).json();info=await (await fetch('/api/info',{cache:'no-store'})).json();draw();
+}
+function draw(){
+  $('#devs').innerHTML=Object.keys(info.devices).map(id=>{
+    const d=info.devices[id];
+    const opts='<option value="">— seçilmedi —</option>'+ports.map(p=>'<option value="'+p.path+'"'+(p.path===d.port?' selected':'')+'>'+p.path+(p.manufacturer?' · '+p.manufacturer:'')+(p.serialNumber?' · sn '+p.serialNumber:'')+'</option>').join('')+(d.port&&!ports.some(p=>p.path===d.port)?'<option value="'+d.port+'" selected>'+d.port+' (şu an takılı değil)</option>':'');
+    return '<div class="card" data-id="'+id+'"><b>'+id.toUpperCase()+'</b> <span class="st '+(d.state==='open'?'ok':'bad')+'">'+(ST[d.state]||d.state)+'</span>'+
+      '<label>Ad</label><input class="nm" value="'+d.name+'"><label>USB portu</label><select class="pt">'+opts+'</select>'+
+      '<label>Baud</label><select class="bd">'+[115200,250000,57600,9600].map(b=>'<option'+(b===+d.baud?' selected':'')+'>'+b+'</option>').join('')+'</select></div>';
+  }).join('');
+}
+$('#ref').onclick=load;
+$('#save').onclick=async()=>{
+  const devices={};
+  document.querySelectorAll('.card').forEach(c=>{
+    const path=c.querySelector('.pt').value,p=ports.find(x=>x.path===path);
+    devices[c.dataset.id]={name:c.querySelector('.nm').value,port:path,serial:p?p.serialNumber:'',baud:+c.querySelector('.bd').value};
+  });
+  const r=await fetch('/api/config',{method:'POST',body:JSON.stringify({devices})});
+  info=await r.json();$('#msg').textContent='Kaydedildi.';setTimeout(load,1500);
+};
+load();
+</script></body></html>

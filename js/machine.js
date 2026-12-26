@@ -179,10 +179,20 @@ async function mWrite(s){
 }
 var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
+function bridgeMsg(l){
+  if(l==='[TALAS:SERIAL:down]'){
+    var was=M.running||M.jobRun;M.pcDown=true;M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});
+    M.err='PC\'deki USB bağlantısı koptu'+(was?' (iş sırasında! gönderim durdu)':'')+'. Kablo, Windows güç yönetimi veya Arduino beslemesini kontrol et. Köprü yeniden bağlanmayı dener; Arduino bağlanınca resetlenir, iş sıfırını doğrula.';
+    mlog('! PC USB koptu');toast('PC\'deki USB bağlantısı koptu!');if(was)mBeep();mRefresh();mProg();
+  }else if(l==='[TALAS:SERIAL:up]'){
+    if(M.pcDown){M.pcDown=false;M.gotStatus=false;M.set={};toast('PC USB bağlantısı yeniden kuruldu. Arduino resetlenmiş olabilir: sıfır noktasını kontrol et.');evLog('warn','PC USB bağlantısı yeniden kuruldu (Arduino resetlenmiş olabilir, iş sıfırını doğrula).');}
+  }
+}
 function onLine(l){
   if(typeof wheelAck==='function')wheelAck(l.trim());
   M.lastRx=Date.now();if(M.silent){M.silent=false;if(/yanıt vermiyor/.test(M.err||'')){M.err=null;}toast('GRBL yeniden yanıt veriyor.');evLog('info','GRBL yeniden yanıt veriyor.');mRefresh();}
   l=l.trim();if(!l)return;
+  if(l.indexOf('[TALAS:')===0){bridgeMsg(l);return;}
   if(l[0]==='<'){
     var m=/^<([A-Za-z]+)/.exec(l);if(m)M.state=m[1];
     var q=/(MPos|WPos):\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(l),wc=/WCO:\s*(-?[\d.]+),(-?[\d.]+),(-?[\d.]+)/.exec(l),ov=/Ov:\s*(\d+),(\d+),(\d+)/.exec(l),fs=/FS:\s*(\d+),(\d+)/.exec(l);
@@ -237,7 +247,7 @@ function mLost(why){
   if(!M.port||M.lost||M.closing)return;M.lost=true;
   var was=M.running||M.jobRun,acked=Math.max(0,M.idx-M.pend.length),tot=M.total;
   M.running=false;clearInterval(M.poll);wakeOff();
-  M.err='USB BAĞLANTISI KOPTU ('+why+').'+(was?' Gönderim '+acked+'. satırda ('+tot+' satırın) durdu. Makine aldığı son komutları bitirip durmuş olabilir. Mil dönüyor olabilir, makineyi ve acil durdurmayı kontrol et. ':' ')+'Kabloyu tak ve Bağlan\'a bas. Arduino bağlanınca resetlenir, o yüzden iş sıfırını yeniden ayarla.';
+  M.err=(M.bridge?'PC KÖPRÜSÜYLE BAĞLANTI KOPTU (':'USB BAĞLANTISI KOPTU (')+why+').'+(M.bridge?' Telefon otomatik yeniden bağlanır. PC kapandı/uyudu mu, WiFi var mı? ':'')+(was?' Gönderim '+acked+'. satırda ('+tot+' satırın) durdu. Makine aldığı son komutları bitirip durmuş olabilir. Mil dönüyor olabilir, makineyi ve acil durdurmayı kontrol et. ':' ')+''+(M.bridge?'':'Kabloyu tak ve Bağlan\'a bas. ')+'Arduino bağlanınca resetlenir, o yüzden iş sıfırını yeniden ayarla.';
   try{if(M.writer)M.writer.releaseLock();}catch(_){}
   try{M.port.close();}catch(_){}
   M.port=null;M.writer=null;M.state='Bağlı değil';M.pend=[];M.pendTxt=[];
@@ -254,8 +264,8 @@ function mReady(){
   return '';
 }
 /* ---------- WiFi (ESP3D veri WebSocket'i) taşıması: Web Serial ile aynı arayüz ---------- */
-function espPort(host,wsPort){
-  var ws,ctrl,enc=new TextEncoder(),dec=new TextDecoder(),url='ws://'+host+':'+wsPort+'/';
+function espPort(host,wsPort,wsPath){
+  var ws,ctrl,enc=new TextEncoder(),dec=new TextDecoder(),url='ws://'+host+':'+wsPort+(wsPath||'/');
   var readable=new ReadableStream({start:function(c){ctrl=c;},cancel:function(){try{ws.close();}catch(e){}}});
   var writable=new WritableStream({write:function(chunk){
     if(!ws||ws.readyState!==1)throw new Error('ESP bağlantısı yok');
@@ -264,10 +274,10 @@ function espPort(host,wsPort){
   return {
     isWifi:true,readable:readable,writable:writable,
     open:function(){return new Promise(function(res,rej){
-      var done=false,t=setTimeout(function(){if(!done){done=true;try{ws.close();}catch(e){}rej(new Error('ESP yanıt vermedi ('+url+')'));}},6000);
+      var done=false,t=setTimeout(function(){if(!done){done=true;try{ws.close();}catch(e){}rej(new Error((wsPath?'PC köprüsü':'ESP')+' yanıt vermedi ('+url+')'));}},6000);
       try{ws=new WebSocket(url,'arduino');}catch(e){clearTimeout(t);rej(e);return;}
       ws.onopen=function(){if(!done){done=true;clearTimeout(t);res();}};
-      ws.onerror=function(){if(!done){done=true;clearTimeout(t);rej(new Error('ESP\'ye bağlanılamadı ('+url+'). Sayfa http:// ile ESP\'den açılmış olmalı.'));}};
+      ws.onerror=function(){if(!done){done=true;clearTimeout(t);rej(new Error(wsPath?'PC köprüsüne bağlanılamadı ('+url+'). PC açık mı, köprü programı çalışıyor mu, telefon aynı WiFi\'de mi?':'ESP\'ye bağlanılamadı ('+url+'). Sayfa http:// ile ESP\'den açılmış olmalı.'));}};
       ws.onmessage=function(e){try{ctrl.enqueue(typeof e.data==='string'?enc.encode(e.data):new Uint8Array(e.data));}catch(_){}};
       ws.onclose=function(){try{ctrl.close();}catch(_){}};
     });},
@@ -279,10 +289,12 @@ function espHost(){
   if(!o.host&&/^https?:$/.test(location.protocol)&&location.protocol==='http:'&&location.hostname&&location.hostname!=='localhost')o.host=location.hostname;
   return {host:o.host||'',port:o.port||8282};
 }
-async function mConnect(wifi){
+async function mConnect(wifi,quiet){
+  if(M.connecting)return;M.connecting=true;if(wifi==='bridge')M.manualOff=false;
   try{
     var baud=+($('#baud')?$('#baud').value:115200);
-    if(wifi){
+    if(wifi==='bridge'&&M.bridge){M.port=espPort(location.hostname,+location.port||80,'/ws/'+M.bridge.dev);}
+    else if(wifi){
       var eh=($('#espHost')?$('#espHost').value.trim():'')||espHost().host,ep=+($('#espPort')?$('#espPort').value:0)||espHost().port;
       if(!eh){toast('ESP adresini (IP) yaz.');return;}
       try{localStorage.setItem('talas-esp',JSON.stringify({host:eh,port:ep}));}catch(_){}
@@ -306,12 +318,27 @@ async function mConnect(wifi){
     mRefresh();
   }catch(e){
     M.port=null;M.writer=null;
-    toast(/denied|permission|policy|SecurityError/i.test(e.message+e.name)?'Bu çerçeve seri port erişimine izin vermiyor. Sayfayı indirip doğrudan Chrome\'da aç.':'Bağlanılamadı: '+e.message);
+    if(!quiet)toast(/denied|permission|policy|SecurityError/i.test(e.message+e.name)?'Bu çerçeve seri port erişimine izin vermiyor. Sayfayı indirip doğrudan Chrome\'da aç.':'Bağlanılamadı: '+e.message);
     mRefresh();
-  }
+  }finally{M.connecting=false;}
+}
+/* ---- PC köprüsü: Talaş köprüden (http://PC-IP:8080/cnc/) açıldıysa otomatik bağlan, kopunca yeniden dene ---- */
+async function bridgeInit(){
+  if(location.protocol!=='http:')return;
+  try{
+    var j=await (await fetch('/api/info',{cache:'no-store'})).json();
+    if(!j||!j.bridge)return;
+    var q=new URLSearchParams(location.search).get('dev'),seg=(location.pathname.split('/')[1]||''),dev=q&&j.devices[q]?q:(j.devices[seg]?seg:'cnc');
+    if(!j.devices[dev])dev=Object.keys(j.devices)[0];
+    M.bridge={dev:dev,name:j.devices[dev].name,host:j.host};
+    if(typeof renderPanel==='function')renderPanel();mRefresh();
+    mConnect('bridge',true);
+    setInterval(function(){if(M.bridge&&!M.port&&!M.manualOff&&!M.connecting)mConnect('bridge',true);},3000);
+    document.addEventListener('visibilitychange',function(){if(!document.hidden&&M.bridge&&!M.port&&!M.manualOff&&!M.connecting)mConnect('bridge',true);});
+  }catch(e){}
 }
 async function mDisconnect(){
-  M.closing=true;wakeOff();M.running=false;clearInterval(M.poll);
+  M.manualOff=true;M.closing=true;wakeOff();M.running=false;clearInterval(M.poll);
   try{if(M.reader)await M.reader.cancel();}catch(_){}
   try{if(M.writer){M.writer.releaseLock();}}catch(_){}
   try{await M.port.close();}catch(_){}
@@ -348,7 +375,7 @@ async function runLines(lines){
   mProg();
 }
 function machAction(a,arg){
-  if(a==='connect'){mConnect();return;}
+  if(a==='connect'){mConnect(M.bridge?'bridge':false);return;}
   if(a==='connectwifi'){mConnect(true);return;}
   if(a==='disconnect'){mDisconnect();return;}
   if(!M.port){if(['ov','runfrom','tcresume','jog','zero','zeroxy','zeroz','gozero','lift','home','spindle','unlock','run','hold','resume','stop'].indexOf(a)>=0)toast('Önce makineye bağlan.');return;}

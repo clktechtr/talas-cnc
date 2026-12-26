@@ -1,0 +1,231 @@
+/* Talaş PC köprüsü
+   Telefon (WiFi) <-> bu program (PC) <-> USB seri port <-> Arduino UNO (GRBL: CNC, plotter ...)
+   - Talaş'ı /cnc/ altında, (varsa) plotter uygulamasını /plotter/ altında servis eder.
+   - /ws/<cihaz> WebSocket'i ile telefon ile seri port arasında ham veri aktarır (GRBL gerçek zamanlı bayt dahil).
+   - Seri portlar bu program açılınca açılır ve açık kalır (Arduino her telefon bağlanışında resetlenmesin);
+     kablo çıkarsa kendiliğinden yeniden dener.
+   - Ayar: ayar.json  (Port seçimi için http://PC-IP:8080/ayar)  */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { StringDecoder } = require('string_decoder');
+const { WebSocketServer } = require('ws');
+const { SerialPort } = require('serialport');
+
+const DIR = __dirname;
+const ROOT = path.resolve(DIR, '..');              // Talaş dosyaları (index.html, js/, css/ ...)
+const CFG_FILE = path.join(DIR, 'ayar.json');
+const LOG_FILE = path.join(DIR, 'olaylar.log');
+const VERSION = '0.1.0';
+
+/* ---------------- ayar ---------------- */
+const DEFAULT_CFG = {
+  port: 8080,
+  devices: {
+    cnc:     { name: 'CNC',     port: '', serial: '', baud: 115200, app: '/cnc/' },
+    plotter: { name: 'Plotter', port: '', serial: '', baud: 115200, app: '/plotter/' }
+  }
+};
+function loadCfg() {
+  try {
+    const c = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
+    const d = JSON.parse(JSON.stringify(DEFAULT_CFG));
+    if (c.port) d.port = +c.port;
+    if (c.devices) d.devices = c.devices;
+    Object.keys(d.devices).forEach(k => { d.devices[k] = Object.assign({ name: k, port: '', serial: '', baud: 115200, app: '/' + k + '/' }, d.devices[k]); });
+    return d;
+  } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_CFG)); }
+}
+let CFG = loadCfg();
+function saveCfg() { fs.writeFileSync(CFG_FILE, JSON.stringify(CFG, null, 2)); }
+if (!fs.existsSync(CFG_FILE)) saveCfg();
+
+/* ---------------- olay günlüğü ---------------- */
+const LOGMEM = [];
+function stamp() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); }
+function plog(kind, msg) {
+  const line = stamp() + ' [' + kind + '] ' + msg;
+  LOGMEM.push(line); if (LOGMEM.length > 500) LOGMEM.shift();
+  console.log(line);
+  try {
+    if (fs.existsSync(LOG_FILE) && fs.statSync(LOG_FILE).size > 1024 * 1024) fs.renameSync(LOG_FILE, LOG_FILE + '.eski');
+    fs.appendFileSync(LOG_FILE, line + '\n');
+  } catch (e) { /* günlük yazılamasa da köprü çalışsın */ }
+}
+
+/* ---------------- seri cihazlar ---------------- */
+class Dev {
+  constructor(id) {
+    this.id = id; this.state = 'nocfg'; this.err = ''; this.sp = null; this.clients = new Set();
+    this.timer = null; this.stopped = false; this.opening = false; this.rxLines = 0; this.lastRx = 0; this.dec = new StringDecoder('utf8'); this.lbuf = '';
+  }
+  get cfg() { return CFG.devices[this.id]; }
+  broadcast(s) { for (const ws of this.clients) { if (ws.readyState === 1) { try { ws.send(s); } catch (e) { } } } }
+  notify() { this.broadcast('[TALAS:SERIAL:' + (this.state === 'open' ? 'up' : 'down') + ']\r\n'); }
+  async resolvePath() {
+    const c = this.cfg; if (!c || (!c.port && !c.serial)) return '';
+    let list = []; try { list = await SerialPort.list(); } catch (e) { }
+    if (c.serial) { const m = list.find(p => p.serialNumber && p.serialNumber === c.serial); if (m) return m.path; }
+    return c.port || '';
+  }
+  schedule(ms) { clearTimeout(this.timer); if (!this.stopped) this.timer = setTimeout(() => this.open(), ms); }
+  async open() {
+    if (this.opening || this.stopped) return;
+    const c = this.cfg; if (!c) return;
+    const p = await this.resolvePath();
+    if (!p) { this.state = 'nocfg'; this.schedule(3000); return; }
+    this.opening = true;
+    const sp = new SerialPort({ path: p, baudRate: +c.baud || 115200, autoOpen: false });
+    sp.open(err => {
+      this.opening = false;
+      if (err) {
+        const msg = String(err.message || err);
+        if (this.err !== msg || this.state === 'open') plog(this.id, 'Port açılamadı (' + p + '): ' + msg);
+        this.err = msg; this.state = 'error'; this.schedule(2000); return;
+      }
+      this.sp = sp; this.state = 'open'; this.err = ''; this.lastRx = Date.now(); this.lbuf = '';
+      plog(this.id, 'Seri port açıldı: ' + p + ' @' + (c.baud || 115200));
+      this.notify();
+      sp.on('data', b => {
+        this.lastRx = Date.now();
+        const s = this.dec.write(b);
+        this.broadcast(s);
+        this.lbuf += s; let i;
+        while ((i = this.lbuf.indexOf('\n')) >= 0) {
+          const ln = this.lbuf.slice(0, i).trim(); this.lbuf = this.lbuf.slice(i + 1);
+          if (/^(error:|ALARM:)/.test(ln)) plog(this.id, 'GRBL: ' + ln);
+        }
+        if (this.lbuf.length > 4096) this.lbuf = '';
+      });
+      sp.on('error', e => plog(this.id, 'Seri port hatası: ' + e.message));
+      sp.on('close', () => {
+        if (this.sp !== sp) return;
+        this.sp = null; const was = this.state === 'open'; this.state = 'error'; this.err = 'USB bağlantısı koptu';
+        if (was) { plog(this.id, 'Seri port koptu (kablo çıktı veya Windows portu kapattı).'); this.notify(); }
+        this.schedule(1500);
+      });
+    });
+  }
+  write(data) {
+    if (!this.sp || this.state !== 'open') return false;
+    try { this.sp.write(data); return true; } catch (e) { plog(this.id, 'Yazma hatası: ' + e.message); return false; }
+  }
+  async restart() {
+    clearTimeout(this.timer);
+    const sp = this.sp; this.sp = null; this.state = 'nocfg';
+    if (sp) await new Promise(r => { try { sp.close(() => r()); } catch (e) { r(); } });
+    this.opening = false; this.stopped = false; this.open();
+  }
+}
+const DEVS = {};
+function syncDevs() {
+  Object.keys(CFG.devices).forEach(id => { if (!DEVS[id]) { DEVS[id] = new Dev(id); DEVS[id].open(); } });
+}
+syncDevs();
+
+/* ---------------- HTTP ---------------- */
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TALAS_OK = /^\/(index\.html|manifest\.webmanifest|css\/|js\/|vendor\/|icons\/)/;
+function serveFile(res, file) {
+  fs.stat(file, (e, st) => {
+    if (e || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Bulunamadı'); return; }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    fs.createReadStream(file).pipe(res);
+  });
+}
+function under(base, rel) {
+  const f = path.resolve(base, '.' + path.sep + rel);
+  return (f === base || f.startsWith(base + path.sep)) ? f : null;
+}
+function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
+function body(req) { return new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => r(b)); }); }
+function ips() {
+  const o = []; const n = os.networkInterfaces();
+  Object.keys(n).forEach(k => n[k].forEach(a => { if (a.family === 'IPv4' && !a.internal) o.push(a.address); }));
+  return o;
+}
+function info() {
+  const d = {};
+  Object.keys(CFG.devices).forEach(id => {
+    const c = CFG.devices[id], v = DEVS[id];
+    d[id] = { name: c.name, port: c.port, serial: c.serial, baud: c.baud, app: c.app, state: v ? v.state : 'nocfg', err: v ? v.err : '', clients: v ? v.clients.size : 0, lastRx: v ? v.lastRx : 0 };
+  });
+  return { bridge: true, version: VERSION, host: os.hostname(), ips: ips(), port: CFG.port, devices: d };
+}
+
+const server = http.createServer(async (req, res) => {
+  let u;
+  try { u = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); res.end(); return; }
+  const p = decodeURIComponent(u.pathname);
+  try {
+    if (p === '/api/info') return json(res, 200, info());
+    if (p === '/api/ports') {
+      let l = []; try { l = await SerialPort.list(); } catch (e) { }
+      return json(res, 200, l.map(x => ({ path: x.path, manufacturer: x.manufacturer || '', serialNumber: x.serialNumber || '', vendorId: x.vendorId || '', productId: x.productId || '', friendlyName: x.friendlyName || '' })));
+    }
+    if (p === '/api/log') return json(res, 200, { lines: LOGMEM.slice(-200) });
+    if (p === '/api/config' && req.method === 'POST') {
+      const b = JSON.parse((await body(req)) || '{}');
+      if (b.devices) {
+        Object.keys(b.devices).forEach(id => {
+          if (!/^[a-z0-9_-]{1,20}$/.test(id)) return;
+          const o = b.devices[id], c = CFG.devices[id] || { name: id, port: '', serial: '', baud: 115200, app: '/' + id + '/' };
+          const ch = (o.port !== undefined && o.port !== c.port) || (o.baud !== undefined && +o.baud !== +c.baud) || (o.serial !== undefined && o.serial !== c.serial);
+          if (o.name !== undefined) c.name = String(o.name).slice(0, 30) || id;
+          if (o.port !== undefined) c.port = String(o.port);
+          if (o.serial !== undefined) c.serial = String(o.serial);
+          if (o.baud !== undefined) c.baud = +o.baud || 115200;
+          CFG.devices[id] = c;
+          if (!DEVS[id]) { DEVS[id] = new Dev(id); DEVS[id].open(); }
+          else if (ch) { plog(id, 'Ayar değişti: port=' + c.port + ' baud=' + c.baud); DEVS[id].restart(); }
+        });
+        saveCfg();
+      }
+      return json(res, 200, info());
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
+    if (p === '/cnc' || p === '/plotter') { res.writeHead(302, { Location: p + '/' + u.search }); res.end(); return; }
+    if (p.startsWith('/cnc/')) {
+      let rel = p.slice(4); if (rel === '/') rel = '/index.html';
+      if (!TALAS_OK.test(rel)) { res.writeHead(404); res.end('Bulunamadı'); return; }
+      const f = under(ROOT, rel.slice(1)); if (!f) { res.writeHead(403); res.end(); return; }
+      return serveFile(res, f);
+    }
+    if (p.startsWith('/plotter/')) {
+      const base = path.join(ROOT, 'plotter'); let rel = p.slice(9) || 'index.html'; if (rel.endsWith('/')) rel += 'index.html';
+      const f = under(base, rel); if (!f) { res.writeHead(403); res.end(); return; }
+      return serveFile(res, f);
+    }
+    if (p === '/ayar') return serveFile(res, path.join(DIR, 'public', 'ayar.html'));
+    const f = under(path.join(DIR, 'public'), p === '/' ? 'index.html' : p.slice(1));
+    if (!f) { res.writeHead(403); res.end(); return; }
+    return serveFile(res, f);
+  } catch (e) { plog('http', 'İstek hatası ' + p + ': ' + e.message); try { res.writeHead(500); res.end('Hata'); } catch (_) { } }
+});
+
+/* ---------------- WebSocket ---------------- */
+const wss = new WebSocketServer({ noServer: true, handleProtocols: ps => ps.values().next().value || false });
+server.on('upgrade', (req, sock, head) => {
+  let m; try { m = /^\/ws\/([a-z0-9_-]+)$/.exec(new URL(req.url, 'http://x').pathname); } catch (e) { m = null; }
+  if (!m || !DEVS[m[1]]) { sock.write('HTTP/1.1 404 Not Found\r\n\r\n'); sock.destroy(); return; }
+  wss.handleUpgrade(req, sock, head, ws => {
+    const dev = DEVS[m[1]]; dev.clients.add(ws); ws.isAlive = true;
+    const who = (req.socket.remoteAddress || '').replace('::ffff:', '');
+    plog(dev.id, 'Telefon bağlandı: ' + who + ' (' + dev.clients.size + ' istemci)');
+    try { ws.send('[TALAS:SERIAL:' + (dev.state === 'open' ? 'up' : 'down') + ']\r\n'); } catch (e) { }
+    ws.on('pong', () => { ws.isAlive = true; });
+    ws.on('message', (data, isBin) => { dev.write(isBin ? data : Buffer.from(data.toString(), 'utf8')); });
+    ws.on('close', () => { dev.clients.delete(ws); plog(dev.id, 'Telefon ayrıldı: ' + who + ' (' + dev.clients.size + ' istemci)'); });
+    ws.on('error', () => { });
+  });
+});
+setInterval(() => { wss.clients.forEach(ws => { if (!ws.isAlive) { try { ws.terminate(); } catch (e) { } return; } ws.isAlive = false; try { ws.ping(); } catch (e) { } }); }, 10000);
+
+server.on('error', e => { plog('sunucu', 'Sunucu hatası: ' + e.message + (e.code === 'EADDRINUSE' ? ' (port ' + CFG.port + ' başka bir program tarafından kullanılıyor)' : '')); process.exit(1); });
+server.listen(CFG.port, '0.0.0.0', () => {
+  plog('sunucu', 'Talaş köprüsü ' + VERSION + ' hazır. Telefondan aç: ' + ips().map(a => 'http://' + a + ':' + CFG.port + '/').join('  '));
+});
+process.on('uncaughtException', e => { plog('hata', 'Beklenmeyen hata: ' + (e && e.stack || e)); });
+process.on('unhandledRejection', e => { plog('hata', 'Beklenmeyen red: ' + (e && e.stack || e)); });

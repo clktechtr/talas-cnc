@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talaş Köprü</title>
+<style>
+:root{--bg:#16191f;--card:#1f242d;--fg:#e8ebf0;--mut:#98a2b3;--ac:#ff6a2b;--ok:#3ecf8e;--bad:#ef5350;--line:#2c333f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,Segoe UI,Roboto,sans-serif;padding:max(16px,env(safe-area-inset-top)) 16px 24px}
+h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--mut);font-size:13px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;display:flex;align-items:center;gap:12px}
+.card .t{flex:1;min-width:0}.card b{font-size:18px}.card small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--bad);flex:none}.dot.open{background:var(--ok)}.dot.nocfg{background:#f5a623}
+a.btn{display:inline-block;background:var(--ac);color:#fff;text-decoration:none;font-weight:600;padding:12px 18px;border-radius:12px}
+a.btn.off{background:#444;color:#999;pointer-events:none}
+a.lnk{color:var(--mut);font-size:13px;margin-right:14px}
+pre{background:#0f1217;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:11px;max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+</style></head><body>
+<h1>Talaş Köprü</h1><div class="sub" id="sub">PC'ye bağlanılıyor…</div>
+<div id="devs"></div>
+<div><a class="lnk" href="/ayar">Port ayarları</a><a class="lnk" href="#" id="lg">Olay günlüğü</a></div>
+<pre id="log" hidden></pre>
+<script>
+const $=s=>document.querySelector(s);
+const ST={open:'Seri port açık',nocfg:'Port seçilmedi',error:'USB bağlı değil / açılamadı'};
+async function load(){
+  try{
+    const i=await (await fetch('/api/info',{cache:'no-store'})).json();
+    $('#sub').textContent=i.host+' · '+i.ips.join(', ');
+    const h=[];
+    for(const id of Object.keys(i.devices)){
+      const d=i.devices[id];let has=true;
+      try{const r=await fetch(d.app,{method:'HEAD'});has=r.ok;}catch(e){has=false;}
+      h.push('<div class="card"><i class="dot '+d.state+'"></i><div class="t"><b>'+d.name+'</b><small>'+(d.port||'port yok')+' · '+(ST[d.state]||d.state)+(d.err&&d.state!=='open'?' ('+d.err+')':'')+'</small></div><a class="btn'+(has?'':' off')+'" href="'+d.app+'">'+(has?'Aç':'Uygulama yok')+'</a></div>');
+    }
+    $('#devs').innerHTML=h.join('');
+  }catch(e){$('#sub').textContent='PC\'ye ulaşılamıyor: '+e.message;}
+}
+$('#lg').onclick=async e=>{e.preventDefault();const l=$('#log');l.hidden=!l.hidden;if(!l.hidden){const j=await (await fetch('/api/log')).json();l.textContent=j.lines.slice().reverse().join('\n')||'Kayıt yok';}};
+load();setInterval(load,4000);
+</script></body></html>

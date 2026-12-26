@@ -372,4 +372,5 @@ function toggleLayout(){
   ['projFile','setFile'].forEach(function(id){var el=$('#'+id);if(!el)return;el.addEventListener('change',function(){var f=el.files&&el.files[0];if(f){if(id==='projFile')importProjFile(f);else settingsImportFile(f);}el.value='';});});
 })();
 fit();
+bridgeInit();
 window.TalasDebug={get PM(){return PM;},pcbLayout:pcbLayout,runLines:runLines,PW:PW,S:S,V:V,CNC:CNC,M:M,T3:T3,render:render,renderPv:renderPv,renderPanel:renderPanel,fit:fit,setPage:setPage,computeTrim:computeTrim,pcbStages:pcbStages,pcbSt:function(){return {PM:PM};},setMode:setMode,grblCheck:grblCheck,Mset:function(o){M.set=o;}};
