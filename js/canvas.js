@@ -31,7 +31,7 @@ function render(){
   $('#zoomInfo').textContent='%'+Math.round(V.z/ (fitZoom()||V.z) *100);
   var tw=V.temp;
   $('#tmp').innerHTML=(tw?'<path class="ghost" d="'+dFor(tw)+'"/>':'')+trimHtml(V.trimPrev);
-  $('#bUndo').disabled=!H.u.length;$('#bRedo').disabled=!H.r.length;
+  $('#bUndo').disabled=!H.u.length;$('#bRedo').disabled=!H.r.length;document.querySelectorAll('.ed-m[data-act=undo]').forEach(function(b){b.disabled=!H.u.length;});document.querySelectorAll('.ed-m[data-act=redo]').forEach(function(b){b.disabled=!H.r.length;});
   renderOvl();
   if(svw()==='mat')paintMatCanvas();
   sync();

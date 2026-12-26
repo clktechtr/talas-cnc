@@ -53,15 +53,18 @@
       <button class="btn ed" data-act="undo" id="bUndo" title="Geri al (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>Geri al</button>
       <button class="btn ed" data-act="redo" id="bRedo" title="İleri al (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
       <button class="btn dd" hidden style="display:none" data-act="dims" id="bDims" aria-pressed="true" title="Ölçüleri göster/gizle">Ölçüler</button>
-      <button class="btn sm" id="bEv" data-act="events" title="Bildirimler (hata, alarm, bağlantı kopması kayıtları)">🔔<b hidden></b></button>
-      <button class="btn sm mconn" id="bWheel" data-act="wheel" title="El çarkı (tam ekran)">Çark</button>
+      <button class="btn sm ico" id="bEv" data-act="events" title="Bildirimler (hata, alarm, bağlantı kopması kayıtları)" aria-label="Bildirimler"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg><b hidden></b></button>
+      <button class="btn sm ico" id="bPrint" data-act="print" title="Yazdır sayfası: Z probe, yükseklik haritası, canlı izleme (tam ekran)" aria-label="Yazdır"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Yazdır</span></button>
+      <button class="btn sm ico" id="bWheel" data-act="wheel" title="El çarkı (tam ekran)" aria-label="El çarkı"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg><span>Çark</span></button>
       <button class="btn sm mconn" id="mConnBtn" data-act="mn:conn" title="Bağlantı ayarlarını aç">Bağlan</button>
       <button class="mchip" id="mChip" data-act="mn:conn" title="Makine bağlı değil: Bağlantı sekmesini aç"><i></i><span>Bağlı değil</span></button>
-      <button class="btn" id="bLayout" data-act="layout" aria-pressed="false" title="Dikey / yatay ekran düzeni">▯ Dikey</button>
     </div>
   </header>
 
   <nav class="tools" id="tools" aria-label="Araçlar">
+    <button class="tool ed-m" data-act="undo" title="Geri al" aria-label="Geri al"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg></button>
+    <button class="tool ed-m" data-act="redo" title="İleri al" aria-label="İleri al"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></svg></button>
+    <span class="tool-sep ed-m"></span>
     <button class="tool" data-tool="select" aria-pressed="true" title="Seç (V)"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg><kbd>V</kbd></button>
     <button class="tool" data-tool="rect" aria-pressed="false" title="Dikdörtgen (R)"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1"/></svg><kbd>R</kbd></button>
     <button class="tool" data-tool="ellipse" aria-pressed="false" title="Daire / elips (E)"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg><kbd>E</kbd></button>
@@ -145,6 +148,7 @@
 <script src="js/machine.js"></script>
 <script src="js/wheel.js"></script>
 <script src="js/evlog.js"></script>
+<script src="js/print.js"></script>
 <script src="js/probe.js"></script>
 <script src="js/main.js"></script>
 <script>

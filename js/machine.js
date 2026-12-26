@@ -153,7 +153,7 @@ function mHud(){
   if(h._h!==html){h._h=html;h.innerHTML=html;}
 }
 function mRefresh(){
-  mChip();mPre();mHud();if(typeof wheelRefresh==='function')wheelRefresh();
+  mChip();mPre();mHud();if(typeof wheelRefresh==='function')wheelRefresh();if(typeof prtRefresh==='function')prtRefresh();
   var st=$('#mState');if(st)st.textContent=M.state;
   var ovT=$('#mOv');if(ovT)ovT.textContent=M.ov?('İlerleme %'+M.ov.f+'  ·  Hızlı %'+M.ov.r+'  ·  Mil %'+M.ov.s):'Override bilgisi henüz gelmedi (iş sırasında görünür).';
   var wpT=$('#mWpos');if(wpT)wpT.textContent=M.wpos?('İş koordinatı  X '+M.wpos[0].toFixed(2)+'  Y '+M.wpos[1].toFixed(2)+'  Z '+M.wpos[2].toFixed(2)):'';
@@ -349,7 +349,7 @@ async function runLines(lines){
   if(M.running){toast('Başka bir iş gönderiliyor.');return;}
   var raw=lines,src=[];lines=[];
   raw.forEach(function(l,i0){var c0=l.replace(/\(.*?\)/g,'').replace(/;.*$/,'').trim();if(c0){lines.push(c0);src.push(i0);}});
-  M.src=src;M.tc=null;
+  M.src=src;M.raw=raw;M.t0=Date.now();M.tc=null;
   if(!lines.length)return;
   M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];mProg();wakeOn();
   try{

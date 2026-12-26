@@ -172,6 +172,7 @@ document.addEventListener('click',function(e){
     case 'hmimport':$('#hmFile').click();break;
     case 'hmdemo':hmDemo();break;
     case 'events':evOpen();break;
+    case 'print':prtOpen();break;
     case 'wheel':wheelOpen();break;
     case 'hl0':hardLimitOff();break;
     case 'calread':readSettings();break;
