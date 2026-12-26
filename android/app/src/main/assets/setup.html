@@ -1,0 +1,23 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Talaş</title>
+<style>
+body{margin:0;background:#141820;color:#e6eaee;font:16px/1.45 system-ui,sans-serif;padding:24px}
+h1{font-size:22px;margin:0 0 6px}p{color:#97a3af;margin:6px 0 16px}
+input{width:100%;box-sizing:border-box;padding:14px;border-radius:12px;border:1px solid #2c333f;background:#0f1217;color:#e6eaee;font-size:18px}
+button{width:100%;margin-top:14px;padding:14px;border:0;border-radius:12px;background:#ff8a4c;color:#1a0f08;font-size:17px;font-weight:700}
+.err{background:#3a1d1d;border:1px solid #7a2e2e;color:#ffb4ab;border-radius:10px;padding:10px;margin-bottom:14px;font-size:14px}
+small{color:#97a3af;display:block;margin-top:14px}
+</style></head><body>
+<h1>Talaş</h1>
+<p>PC'deki köprü programının adresini yaz. PC ve telefon aynı WiFi'de olmalı.</p>
+<div class="err" id="e" hidden></div>
+<input id="a" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="192.168.1.50:8080">
+<button id="go">Bağlan</button>
+<small>Adres PC'de köprü penceresinde yazar (http://192.168.x.x:8080/). Port yazmazsan 8080 kullanılır. Bu ekranı sonra tekrar açmak için köprü ana sayfasındaki "Uygulama adresini değiştir" bağlantısını kullan.</small>
+<script>
+var q=new URLSearchParams(location.search),a=document.getElementById('a');
+a.value=q.get('addr')||'';
+if(q.get('err')){var e=document.getElementById('e');e.hidden=false;e.textContent=q.get('err');}
+document.getElementById('go').onclick=function(){var v=a.value.trim();if(!v)return;TalasApp.save(v);};
+a.addEventListener('keydown',function(ev){if(ev.key==='Enter')document.getElementById('go').click();});
+</script></body></html>
