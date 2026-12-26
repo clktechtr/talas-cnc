@@ -181,7 +181,7 @@ var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
 function onLine(l){
   if(typeof wheelAck==='function')wheelAck(l.trim());
-  M.lastRx=Date.now();if(M.silent){M.silent=false;if(/yanıt vermiyor/.test(M.err||'')){M.err=null;}toast('GRBL yeniden yanıt veriyor.');mRefresh();}
+  M.lastRx=Date.now();if(M.silent){M.silent=false;if(/yanıt vermiyor/.test(M.err||'')){M.err=null;}toast('GRBL yeniden yanıt veriyor.');evLog('info','GRBL yeniden yanıt veriyor.');mRefresh();}
   l=l.trim();if(!l)return;
   if(l[0]==='<'){
     var m=/^<([A-Za-z]+)/.exec(l);if(m)M.state=m[1];
@@ -290,7 +290,7 @@ async function mConnect(wifi){
     }else M.port=await navigator.serial.requestPort();
     M.lost=false;M.closing=false;M.gotStatus=false;
     await M.port.open({baudRate:baud});
-    M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog(M.port.isWifi?'# WiFi ile bağlandı':'# bağlandı ('+baud+' baud)');
+    M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog(M.port.isWifi?'# WiFi ile bağlandı':'# bağlandı ('+baud+' baud)');evLog('info',M.port.isWifi?'WiFi ile bağlandı.':'USB ile bağlandı ('+baud+' baud).');
     readLoop();
     setTimeout(function(){if(M.port&&!M.gotStatus){mlog('# GRBL yanıt vermedi');toast('GRBL yanıt vermiyor. Doğru portu ve baud hızını (115200) seçtiğinden emin ol.');mRefresh();}},3500);
     M.lastRx=Date.now();M.silent=false;
@@ -315,7 +315,7 @@ async function mDisconnect(){
   try{if(M.reader)await M.reader.cancel();}catch(_){}
   try{if(M.writer){M.writer.releaseLock();}}catch(_){}
   try{await M.port.close();}catch(_){}
-  M.port=null;M.writer=null;M.closing=false;M.state='Bağlı değil';M.pos='—';M.wpos=null;M.wco=null;M.ov=null;M.pend=[];M.pendTxt=[];mlog('# bağlantı kesildi');mRefresh();
+  M.port=null;M.writer=null;M.closing=false;M.state='Bağlı değil';M.pos='—';M.wpos=null;M.wco=null;M.ov=null;M.pend=[];M.pendTxt=[];mlog('# bağlantı kesildi');evLog('info','Bağlantı elle kapatıldı.');mRefresh();
 }
 function waitAck(){return new Promise(function(res){M.ackWait.push(res);setTimeout(res,4000);});}
 async function runLines(lines){
@@ -398,13 +398,13 @@ function machAction(a,arg){
   }
   if(a==='hold'){
     if(!M.running&&!/^Run/.test(M.state||'')){toast('Duraklatılacak hareket yok (durum: '+(M.state||'?')+').');return;}
-    mWrite('!').catch(function(){});M.paused=true;mProg();toast('Duraklat komutu gönderildi.');
+    mWrite('!').catch(function(){});M.paused=true;mProg();toast('Duraklat komutu gönderildi.');evLog('info','Duraklat gönderildi.');
     setTimeout(function(){if(M.paused&&M.port){if(/^Hold/.test(M.state||''))toast('Makine duraklatıldı. Devam için "Sürdür/Devam".');else{M.err='Makine duraklatma komutuna yanıt vermedi (durum: '+(M.state||'?')+'). Donmuş olabilir; Durdur (reset) GRBL\'yi yeniden başlatır.';mProg();toast('Makine duraklamadı! Durum: '+(M.state||'?'));}}},1500);
     return;
   }
   if(a==='resume'){
     if(!M.paused&&!/^Hold/.test(M.state||'')){toast('Devam edilecek duraklatılmış iş yok (durum: '+(M.state||'?')+'). Durdur sonrası iş sürmez; kaldığın yerden "Satırdan başlat" ile başla.');return;}
-    mWrite('~').catch(function(){});M.paused=false;mProg();toast('Devam komutu gönderildi.');return;
+    mWrite('~').catch(function(){});M.paused=false;mProg();toast('Devam komutu gönderildi.');evLog('info','Devam gönderildi.');return;
   }
   if(a==='stop'){
     var done=Math.max(0,M.idx-M.pend.length),sl=M.src&&M.src[done]!=null?M.src[done]+1:done+1,was=M.running||M.jobRun;

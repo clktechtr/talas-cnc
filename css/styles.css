@@ -477,3 +477,13 @@ html[data-hints="off"] #panelBody .note:not(.keep):not([id]),html[data-hints="of
 .wh-bar{height:6px;border-radius:3px;background:var(--line)}.wh-bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--accent)}
 .wh-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.wh-btns .btn{min-height:46px;justify-content:center}
 .wh-stop{min-height:64px;border-radius:14px;border:0;background:var(--danger);color:#fff;font-size:22px;font-weight:700;letter-spacing:.08em}
+
+#bEv{position:relative;margin-right:6px;padding:4px 8px}
+#bEv b{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-size:10px;line-height:16px;text-align:center;padding:0 3px}
+#bEv.alarm{border-color:#e5484d}#bEv.alarm b{background:#e5484d;color:#fff}
+.evdlg{position:fixed;inset:0;z-index:310;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px}
+.evcard{max-width:560px}.evcard h4 small{font-weight:400;opacity:.7;font-size:11px}
+.evlist{max-height:55vh;overflow:auto;border:1px solid var(--line);border-radius:10px}
+.evr{display:flex;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}.evr:last-child{border-bottom:0}
+.evr.err{background:rgba(229,72,77,.10)}.evr.warn{background:rgba(245,166,35,.10)}.evr.new{box-shadow:inset 3px 0 0 #e5484d}
+.evi{flex:none}.evm{word-break:break-word}.evt{opacity:.65;font-size:11px;margin-top:2px}

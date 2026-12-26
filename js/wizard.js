@@ -114,8 +114,8 @@ async function pcbWizStep(steps,i){
     var saved=isoFirst?pcbHmLoad():null;
     var askHm=isoFirst;
     ok=await G(askHm?'Z probe ve yükseklik haritası':'Z probe (yeni uç)',
-      'Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. '+(askHm?'Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.':'<b>Uç değişti, her ucun boyu farklıdır: Z0 yeniden ölçülmeli.</b> Yükseklik haritası bu aşamada tekrar çıkarılmaz'+(P.useHm&&PHMS[s.side]?' (bu yüzün haritası zaten var ve G-code\'a uygulanıyor).':'.'))+
-      (prev?'':RD('none','Probe yapma','Mevcut Z0 aynen kalır (Z-Probe sekmesinde ayarladıysan). Uç boyu aynı değilse seçme.',false,false))+
+      'Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. '+(askHm?'Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.':'<b>Uç değişti, her ucun boyu farklıdır: Z0 yeniden ölçülmesi önerilir</b> (zorunlu değil). Yükseklik haritası bu aşamada tekrar çıkarılmaz'+(P.useHm&&PHMS[s.side]?' (bu yüzün haritası zaten var ve G-code\'a uygulanıyor).':'.'))+
+      RD('none','Probe yapma','Mevcut Z0 aynen kalır. Z probe önerilir: uç boyu farklıysa kesim yanlış derinlikte olur veya uç plakaya çarpar.',false,false)+
       RD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(askHm?' → harita sorusu':'')+' → probu sök.',true,false)+
       (saved?RD('hmsaved','Z probe + kayıtlı harita','Kayıt: '+new Date(saved.t).toLocaleString('tr-TR')+'. Kütüğü yerinden oynatmadıysan haritayı yeniden taramaz.',false,false):''),'Seç ve devam');
     if(!ok)return false;
@@ -290,7 +290,7 @@ async function dwProbe(label,allowMap,defMap){
   var tcz=Math.max(25,+S.set.safeZ||0),ok;
   await runLines(['G21','G90','M5','G0 Z'+fnum(tcz)]);await pcbWaitIdle();
   if(M.err||!M.port){toast(M.err||'Bağlantı yok.');return null;}
-  ok=await pcbAsk(label+' · Z probe','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır'+(allowMap?'; kapanınca <b>height mapping</b> sorulur':'')+'.'+(allowMap?wzRD('none','Probe yapma','Mevcut Z0 aynen kalır (Z-Probe sekmesinde ayarladıysan). Uç boyu aynı değilse seçme.',false,false):'<div class="warn" style="margin:6px 0"><b>Uç değişti:</b> ucun boyu farklıdır, Z0 yeniden ölçülmeli.</div>')+wzRD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(allowMap?' → harita sorusu':'')+' → probu sök.',true,false),'Seç ve devam');
+  ok=await pcbAsk(label+' · Z probe','Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır'+(allowMap?'; kapanınca <b>height mapping</b> sorulur':'')+'.'+wzRD('none','Probe yapma','Mevcut Z0 aynen kalır. Z probe önerilir: uç boyu farklıysa kesim yanlış derinlikte olur veya uç plakaya çarpar.',false,false)+wzRD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(allowMap?' → harita sorusu':'')+' → probu sök.',true,false),'Seç ve devam');
   if(!ok)return null;
   var mode=(PW.chk&&PW.chk.pwmode)||'z';
   if(mode!=='none'){

@@ -236,6 +236,9 @@ function emitter(o){
         for(k=i0;k<=j0;k++){
           if(Math.abs(Math.hypot(P[k][0]-c.x,P[k][1]-c.y)-c.r)>tol)return null;
           if(k>i0){
+            /* kenar ile yay arasındaki sapma (sagitta): seyrek noktalar (dikdörtgenin 4, altıgenin 6 köşesi aynı çember üzerindedir) yay sayılmasın: adım açısı en fazla ~23°, sapma en fazla 0.03 mm */
+            var hc=Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1])/2;
+            if(hc>c.r*0.999||c.r-Math.sqrt(c.r*c.r-hc*hc)>0.03||2*Math.asin(hc/c.r)>0.4)return null;
             var a=Math.atan2(P[k][1]-c.y,P[k][0]-c.x),da=a-prevA;
             while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
             if(Math.abs(da)<1e-9)return null;
