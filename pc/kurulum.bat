@@ -44,8 +44,10 @@ echo [4/5] Guvenlik duvari izni (TCP 8080, ozel ag)...
 netsh advfirewall firewall delete rule name="Talas Kopru" >nul 2>&1
 netsh advfirewall firewall add rule name="Talas Kopru" dir=in action=allow protocol=TCP localport=8080 profile=private,domain
 
-echo [5/5] Oturum acilinca otomatik baslatma...
-schtasks /create /tn "Talas Kopru" /tr "\"%~dp0baslat.bat\"" /sc onlogon /rl highest /f
+echo [5/5] Bilgisayar acilinca (oturum acmadan) otomatik baslatma...
+schtasks /delete /tn "Talas Kopru" /f >nul 2>&1
+schtasks /create /tn "Talas Kopru" /tr "\"%~dp0baslat.bat\"" /sc onstart /ru SYSTEM /rl highest /f
+schtasks /run /tn "Talas Kopru"
 
 echo.
 echo TAMAM. Simdi baslat.bat dosyasini calistir, sonra telefondan PC adresini ac.

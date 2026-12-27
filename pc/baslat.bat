@@ -7,5 +7,5 @@ if exist "%~dp0node\node.exe" set "PATH=%~dp0node;%PATH%"
 node server.js
 echo.
 echo Kopru kapandi. 5 saniye sonra yeniden baslatiliyor... (kapatmak icin bu pencereyi kapat)
-timeout /t 5 /nobreak >nul
+ping -n 6 127.0.0.1 >nul
 goto dongu
