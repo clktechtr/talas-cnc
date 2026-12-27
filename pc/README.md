@@ -47,3 +47,7 @@ PC'ye sabit IP ver (router'dan, DHCP rezervasyonu): adres değişirse telefon bu
 
 ## Plotter uygulaması
 Plotter uygulamanı repoya `plotter/` klasörü olarak koy (`plotter/index.html` ...). Köprü `http://PC-IP:8080/plotter/` altında servis eder. Uygulama köprüye `ws://PC-IP:8080/ws/plotter` adresinden bağlanır (ham GRBL, satır sonu `\n`, gerçek zamanlı komutlar `?` `!` `~` `0x18`).
+
+
+## PC tarafı iş gönderimi
+Talaş köprüden açıldıysa ve iş 25 satırdan uzunsa, G-code bir kez PC'ye yüklenir (`POST /api/job/<cihaz>`) ve GRBL'ye PC satır satır besler. Telefon uyusa, WiFi kopsa, sayfa kapansa iş sürer; telefon yeniden bağlanınca işe katılır, bittiyse/hata verdiyse bildirim günlüğüne yazar. İş sırasında telefondan yalnızca `? ! ~ Ctrl-X` ve geçersiz kılma baytları geçer. Hata, alarm, reset veya USB kopması işi durdurur (PC otomatik devam etmez). `GET /api/job/<cihaz>` son işin durumunu verir; durum satırları WS'de `[TALAS:JOB:{json}]` olarak yayınlanır.

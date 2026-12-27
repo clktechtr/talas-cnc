@@ -181,6 +181,7 @@ async function mWrite(s){
 var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
 function bridgeMsg(l){
+  if(l.indexOf('[TALAS:JOB:')===0){try{pcStatus(JSON.parse(l.slice(11,-1)));}catch(e){}return;}
   if(l==='[TALAS:SERIAL:down]'){
     var was=M.running||M.jobRun;M.pcDown=true;M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});
     M.err='PC\'deki USB bağlantısı koptu'+(was?' (iş sırasında! gönderim durdu)':'')+'. Kablo, Windows güç yönetimi veya Arduino beslemesini kontrol et. Köprü yeniden bağlanmayı dener; Arduino bağlanınca resetlenir, iş sıfırını doğrula.';
@@ -246,9 +247,9 @@ function wakeOff(){try{if(WLOCK)WLOCK.release();}catch(e){}WLOCK=null;}
 function mBeep(){try{var c=new (window.AudioContext||window.webkitAudioContext)(),i;for(i=0;i<4;i++){var o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.value=0.25;o.connect(g);g.connect(c.destination);o.start(c.currentTime+i*0.4);o.stop(c.currentTime+i*0.4+0.22);}}catch(e){}}
 function mLost(why){
   if(!M.port||M.lost||M.closing)return;M.lost=true;
-  var was=M.running||M.jobRun,acked=Math.max(0,M.idx-M.pend.length),tot=M.total;
-  M.running=false;clearInterval(M.poll);wakeOff();
-  M.err=(M.bridge?'PC KÖPRÜSÜYLE BAĞLANTI KOPTU (':'USB BAĞLANTISI KOPTU (')+why+').'+(M.bridge?' Telefon otomatik yeniden bağlanır. PC kapandı/uyudu mu, WiFi var mı? ':'')+(was?' Gönderim '+acked+'. satırda ('+tot+' satırın) durdu. Makine aldığı son komutları bitirip durmuş olabilir. Mil dönüyor olabilir, makineyi ve acil durdurmayı kontrol et. ':' ')+''+(M.bridge?'':'Kabloyu tak ve Bağlan\'a bas. ')+'Arduino bağlanınca resetlenir, o yüzden iş sıfırını yeniden ayarla.';
+  var was=M.running||M.jobRun,acked=Math.max(0,M.idx-M.pend.length),tot=M.total,pcj=M.pcJob;
+  M.running=false;clearInterval(M.poll);wakeOff();if(pcj){M.pcJob=false;pcFin();}
+  M.err=(M.bridge?'PC KÖPRÜSÜYLE BAĞLANTI KOPTU (':'USB BAĞLANTISI KOPTU (')+why+').'+(M.bridge?' Telefon otomatik yeniden bağlanır. PC kapandı/uyudu mu, WiFi var mı? ':'')+(pcj?' İş PC tarafından gönderiliyordu, PC\'de sürüyor olabilir; yeniden bağlanınca durumu burada görünür. ':was?' Gönderim '+acked+'. satırda ('+tot+' satırın) durdu. Makine aldığı son komutları bitirip durmuş olabilir. Mil dönüyor olabilir, makineyi ve acil durdurmayı kontrol et. ':' ')+''+(M.bridge?'':'Kabloyu tak ve Bağlan\'a bas. ')+'Arduino bağlanınca resetlenir, o yüzden iş sıfırını yeniden ayarla.';
   try{if(M.writer)M.writer.releaseLock();}catch(_){}
   try{M.port.close();}catch(_){}
   M.port=null;M.writer=null;M.state='Bağlı değil';M.pend=[];M.pendTxt=[];
@@ -270,7 +271,7 @@ function espPort(host,wsPort,wsPath){
   var readable=new ReadableStream({start:function(c){ctrl=c;},cancel:function(){try{ws.close();}catch(e){}}});
   var writable=new WritableStream({write:function(chunk){
     if(!ws||ws.readyState!==1)throw new Error('ESP bağlantısı yok');
-    ws.send(typeof chunk==='string'?chunk:dec.decode(chunk));
+    if(typeof chunk==='string')ws.send(chunk);else{var hi=false,q;for(q=0;q<chunk.length;q++)if(chunk[q]>=0x80){hi=true;break;}if(hi)ws.send(chunk);else ws.send(dec.decode(chunk));}
   }});
   return {
     isWifi:true,readable:readable,writable:writable,
@@ -347,12 +348,67 @@ async function mDisconnect(){
   M.port=null;M.writer=null;M.closing=false;M.state='Bağlı değil';M.pos='—';M.wpos=null;M.wco=null;M.ov=null;M.pend=[];M.pendTxt=[];mlog('# bağlantı kesildi');evLog('info','Bağlantı elle kapatıldı.');mRefresh();
 }
 function waitAck(){return new Promise(function(res){M.ackWait.push(res);setTimeout(res,4000);});}
+function cleanGc(raw){
+  var lines=[],src=[];
+  raw.forEach(function(l,i0){var c0=l.replace(/\(.*?\)/g,'').replace(/;.*$/,'').trim();if(c0){lines.push(c0);src.push(i0);}});
+  return {lines:lines,src:src};
+}
+/* ---- PC tarafı gönderim (köprü): uzun işleri PC GRBL'ye besler; telefon uyusa/WiFi gitse de sürer ---- */
+function pcFin(){var r=M.pcRes;M.pcRes=null;if(r)r();}
+async function runPc(raw,lines,src){
+  M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];M.pcJob=true;M.pcId=null;M.pcLines=lines;M.pcSrc=src;mProg();
+  try{
+    var r=await fetch('/api/job/'+M.bridge.dev,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({raw:raw})});
+    var j=await r.json();
+    if(!r.ok)throw new Error(j.err||'PC işi kabul etmedi');
+    M.pcId=j.id;
+  }catch(e){M.running=false;M.pcJob=false;M.err='İş PC\'ye gönderilemedi: '+e.message;mProg();return;}
+  mlog('# iş PC\'ye yüklendi ('+lines.length+' satır); PC gönderiyor');
+  if(M.pcJob)await new Promise(function(res){M.pcRes=res;});
+}
+function pcStatus(j){
+  var term=j.st!=='run',mine=M.pcJob;
+  if(mine&&M.pcId&&j.id!==M.pcId)return;
+  if(!mine){
+    if(term){
+      if(localStorage.getItem('talas-jobseen')===j.id)return;
+      try{localStorage.setItem('talas-jobseen',j.id);}catch(e){}
+      var when=j.t1||Date.now();
+      if(j.st==='done'){evLog('ok','İş PC\'de tamamlandı ('+j.total+' satır).',null,when);toast('PC\'deki iş tamamlandı.');}
+      else if(j.st==='tc'){evLog('warn','İş bit değiştirme için bekliyor (satır '+j.sent+'/'+j.total+'). Bitleri değiştir, Z\'yi yeniden sıfırla.',null,when);toast('İş bit değiştirme bekliyor.');}
+      else{M.err='PC\'deki iş durdu: '+(j.msg||j.st);toast('PC\'deki iş durdu!');}
+      return;
+    }
+    /* telefon sonradan bağlandı: süren işe katıl */
+    M.pcJob=true;M.pcId=j.id;M.jobRun=true;M.running=true;M.total=j.total;M.t0=j.t0||Date.now();M.err=null;M.tc=null;
+    evLog('info','Telefon yeniden bağlandı: iş PC\'de sürüyor ('+j.acked+'/'+j.total+').');
+    fetch('/api/job/'+M.bridge.dev,{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+      if(d&&d.raw){var c=cleanGc(d.raw);M.raw=d.raw;M.src=c.src;M.pcLines=c.lines;M.pcSrc=c.src;}
+    }).catch(function(){});
+  }
+  M.total=j.total;M.paused=!!j.paused;
+  if(!term){
+    M.running=true;M.idx=j.sent;M.pend=[];M.pendTxt=[];for(var k=0;k<j.pend;k++)M.pend.push(1);if(j.cur)M.pendTxt=[j.cur];
+    mProg();return;
+  }
+  try{localStorage.setItem('talas-jobseen',j.id);}catch(e){}
+  M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];M.idx=j.sent;M.pcJob=false;
+  if(j.st==='done'){M.idx=j.total;if(j.total>30)toast('G-code gönderimi tamamlandı.');evLog('ok','İş tamamlandı ('+j.total+' satır, PC gönderdi).');}
+  else if(j.st==='tc'){
+    var pl=M.pcLines||[],ps=M.pcSrc||[];
+    M.tc={rest:pl.slice(j.sent),srcRest:ps.slice(j.sent),msg:j.tcmsg||'Bit değiştir'};
+    toast('Bit değiştirme: bitleri değiştir, Z\'yi yeniden sıfırla, sonra Devam et.');
+  }
+  else if(j.st==='error'){var qm=/«.*»/.exec(j.msg||'');if(!M.err)M.err='İş PC\'de durdu: '+j.msg;else if(qm&&M.err.indexOf('«')<0)M.err+=' · reddedilen komut: '+qm[0];}
+  if(j.st!=='tc'&&!M.pcRes)M.jobRun=false;
+  mProg();mRefresh();pcFin();
+}
 async function runLines(lines){
   if(M.running){toast('Başka bir iş gönderiliyor.');return;}
-  var raw=lines,src=[];lines=[];
-  raw.forEach(function(l,i0){var c0=l.replace(/\(.*?\)/g,'').replace(/;.*$/,'').trim();if(c0){lines.push(c0);src.push(i0);}});
+  var raw=lines,cg=cleanGc(raw);lines=cg.lines;var src=cg.src;
   M.src=src;M.raw=raw;M.t0=Date.now();M.tc=null;
   if(!lines.length)return;
+  if(M.bridge&&M.port&&lines.length>=25&&!lines.some(function(l){return /^(\$|G38)/i.test(l);}))return runPc(raw,lines,src);
   M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];mProg();wakeOn();
   try{
     while(M.idx<lines.length&&M.running){
@@ -442,6 +498,7 @@ function machAction(a,arg){
     mlog('# DURDUR (soft reset)'+(was?' · gönderilen satır ~'+sl:''));
     M.err='Durduruldu'+(was?' (yaklaşık satır '+sl+')':'')+'. Devam etmeden önce sıfır noktasını kontrol et. Kaldığın yerden sürmek için "Satırdan başlat" kullan; "Devam" yalnızca Duraklat sonrası çalışır.';
     var mf=$('#mFrom');if(mf&&was)mf.value=sl;
+    if(M.pcJob)setTimeout(function(){if(M.pcJob){M.pcJob=false;pcFin();}},2000);
     toast('Durduruldu.');mProg();return;
   }
 }

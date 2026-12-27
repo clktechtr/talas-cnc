@@ -63,7 +63,7 @@ function plog(kind, msg) {
 class Dev {
   constructor(id) {
     this.id = id; this.state = 'nocfg'; this.err = ''; this.sp = null; this.clients = new Set();
-    this.timer = null; this.stopped = false; this.opening = false; this.rxLines = 0; this.lastRx = 0; this.dec = new StringDecoder('utf8'); this.lbuf = '';
+    this.timer = null; this.stopped = false; this.opening = false; this.rxLines = 0; this.lastRx = 0; this.dec = new StringDecoder('utf8'); this.lbuf = ''; this.job = null;
   }
   get cfg() { return CFG.devices[this.id]; }
   broadcast(s) { for (const ws of this.clients) { if (ws.readyState === 1) { try { ws.send(s); } catch (e) { } } } }
@@ -100,6 +100,10 @@ class Dev {
         while ((i = this.lbuf.indexOf('\n')) >= 0) {
           const ln = this.lbuf.slice(0, i).trim(); this.lbuf = this.lbuf.slice(i + 1);
           if (/^(error:|ALARM:)/.test(ln)) plog(this.id, 'GRBL: ' + ln);
+          if (ln === 'ok') this.onAck(false, ln);
+          else if (/^error:/.test(ln)) this.onAck(true, ln);
+          else if (/^ALARM:/.test(ln)) this.jobFail(ln);
+          else if (/^Grbl\s/i.test(ln)) this.jobFail('GRBL yeniden başladı (reset: güç/USB/Arduino)');
         }
         if (this.lbuf.length > 4096) this.lbuf = '';
       });
@@ -107,10 +111,84 @@ class Dev {
       sp.on('close', () => {
         if (this.sp !== sp) return;
         this.sp = null; const was = this.state === 'open'; this.state = 'error'; this.err = 'USB bağlantısı koptu';
+        this.jobFail('USB bağlantısı koptu');
         if (was) { plog(this.id, 'Seri port koptu (kablo çıktı veya Windows portu kapattı).'); this.notify(); }
         this.schedule(1500);
       });
     });
+  }
+
+  /* ---- PC tarafında iş gönderimi: telefon uyusa/WiFi gitse de iş sürer ---- */
+  static clean(raw) {
+    const lines = [], src = [];
+    raw.forEach((l, i) => { const c = String(l).replace(/\(.*?\)/g, '').replace(/;.*$/, '').trim(); if (c) { lines.push(c); src.push(i); } });
+    return { lines, src };
+  }
+  jobBusy() { return !!(this.job && this.job.st === 'run'); }
+  startJob(raw) {
+    if (this.jobBusy()) throw new Error('PC\'de zaten bir iş sürüyor.');
+    if (this.state !== 'open') throw new Error('Makineye USB bağlantısı yok.');
+    const c = Dev.clean(raw); if (!c.lines.length) throw new Error('İş boş.');
+    this.job = { id: Date.now().toString(36), raw, lines: c.lines, src: c.src, sent: 0, acked: 0, pend: [], pendTxt: [], paused: false, st: 'run', msg: '', tcmsg: '', t0: Date.now(), t1: 0, lastBc: 0 };
+    plog(this.id, 'İş başladı (PC gönderiyor): ' + c.lines.length + ' satır');
+    this.pump(); this.bcJob(true);
+    return this.job;
+  }
+  jobStatus() {
+    const j = this.job; if (!j) return null;
+    return { id: j.id, st: j.st, total: j.lines.length, sent: j.sent, acked: j.acked, pend: j.pend.length, cur: j.pendTxt[0] || '', paused: j.paused, msg: j.msg, tcmsg: j.tcmsg, t0: j.t0, t1: j.t1 };
+  }
+  bcJob(force) {
+    const j = this.job; if (!j) return; const n = Date.now();
+    if (!force && n - j.lastBc < 300) return; j.lastBc = n;
+    this.broadcast('[TALAS:JOB:' + JSON.stringify(this.jobStatus()) + ']\r\n');
+  }
+  jobEnd(st, msg) {
+    const j = this.job; if (!j || j.st !== 'run') return;
+    j.st = st; j.msg = msg || ''; j.t1 = Date.now(); j.pend = []; j.pendTxt = [];
+    plog(this.id, 'İş bitti: ' + st + (msg ? ' · ' + msg : '') + ' (' + j.acked + '/' + j.lines.length + ')');
+    this.bcJob(true);
+  }
+  jobFail(msg) {
+    const j = this.job; if (!j || j.st !== 'run') return;
+    this.jobEnd('error', msg + ' · satır ' + (j.acked + 1) + '/' + j.lines.length);
+  }
+  onAck(isErr, ln) {
+    const j = this.job; if (!j || j.st !== 'run') return;
+    const len = j.pend.shift(), tx = j.pendTxt.shift();
+    if (len === undefined) return;
+    if (isErr) { this.jobEnd('error', 'GRBL ' + ln + ' · satır ' + (j.src[j.acked] + 1) + ' · «' + tx + '»'); return; }
+    j.acked++; this.pump();
+  }
+  pump() {
+    const j = this.job; if (!j || j.st !== 'run' || j.paused) return;
+    while (j.sent < j.lines.length) {
+      const l = j.lines[j.sent];
+      if (/^M0\b/i.test(l)) {
+        if (j.pend.length) break;
+        j.tcmsg = String(j.raw[j.src[j.sent]] || 'Bit değiştir'); j.sent++; j.acked++;
+        j.st = 'tc'; j.t1 = Date.now(); plog(this.id, 'İş bit değiştirme için bekliyor (satır ' + j.sent + ')'); this.bcJob(true); return;
+      }
+      const len = l.length + 1, used = j.pend.reduce((a, b) => a + b, 0);
+      if (used + len > 120) break;
+      if (!this.write(l + '\n')) { this.jobFail('Seri porta yazılamadı'); return; }
+      j.pend.push(len); j.pendTxt.push(l); j.sent++;
+    }
+    if (j.sent >= j.lines.length && !j.pend.length) { this.jobEnd('done'); return; }
+    this.bcJob(false);
+  }
+  /* telefonun gönderdiği ham baytlar: iş sürerken yalnızca gerçek zamanlı komutlar geçer */
+  fromPhone(buf) {
+    const j = this.job;
+    if (j && j.st === 'run') {
+      const rt = buf.length === 1 && (buf[0] === 0x3f || buf[0] === 0x21 || buf[0] === 0x7e || buf[0] === 0x18 || buf[0] >= 0x80);
+      if (!rt) { plog(this.id, 'İş sürerken gelen komut yok sayıldı.'); return; }
+      if (buf[0] === 0x21) j.paused = true;
+      else if (buf[0] === 0x7e) { j.paused = false; this.write(buf); this.pump(); this.bcJob(true); return; }
+      else if (buf[0] === 0x18) { this.write(buf); this.jobEnd('stopped', 'Telefondan durduruldu'); return; }
+      if (buf[0] === 0x21) this.bcJob(true);
+    }
+    this.write(buf);
   }
   write(data) {
     if (!this.sp || this.state !== 'open') return false;
@@ -128,6 +206,7 @@ function syncDevs() {
   Object.keys(CFG.devices).forEach(id => { if (!DEVS[id]) { DEVS[id] = new Dev(id); DEVS[id].open(); } });
 }
 syncDevs();
+setInterval(() => { Object.keys(DEVS).forEach(k => { const d = DEVS[k]; if (d.jobBusy()) d.bcJob(true); }); }, 1000);
 
 /* ---------------- HTTP ---------------- */
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
@@ -144,7 +223,7 @@ function under(base, rel) {
   return (f === base || f.startsWith(base + path.sep)) ? f : null;
 }
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
-function body(req) { return new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > 1e6) req.destroy(); }); req.on('end', () => r(b)); }); }
+function body(req, max) { max = max || 1e6; return new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > max) req.destroy(); }); req.on('end', () => r(b)); }); }
 function ips() {
   const o = []; const n = os.networkInterfaces();
   Object.keys(n).forEach(k => n[k].forEach(a => { if (a.family === 'IPv4' && !a.internal) o.push(a.address); }));
@@ -168,6 +247,18 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/ports') {
       let l = []; try { l = await SerialPort.list(); } catch (e) { }
       return json(res, 200, l.map(x => ({ path: x.path, manufacturer: x.manufacturer || '', serialNumber: x.serialNumber || '', vendorId: x.vendorId || '', productId: x.productId || '', friendlyName: x.friendlyName || '' })));
+    }
+    let jm = /^\/api\/job\/([a-z0-9_-]+)$/.exec(p);
+    if (jm) {
+      const dev = DEVS[jm[1]]; if (!dev) return json(res, 404, { err: 'Cihaz yok' });
+      if (req.method === 'POST') {
+        let b; try { b = JSON.parse((await body(req, 80e6)) || '{}'); } catch (e) { return json(res, 400, { err: 'Geçersiz veri' }); }
+        if (!Array.isArray(b.raw)) return json(res, 400, { err: 'raw satır listesi gerekli' });
+        try { const j = dev.startJob(b.raw); return json(res, 200, { id: j.id, total: j.lines.length }); }
+        catch (e) { return json(res, 409, { err: e.message }); }
+      }
+      const st = dev.jobStatus();
+      return json(res, 200, { job: st, raw: dev.job ? dev.job.raw : null });
     }
     if (p === '/api/log') return json(res, 200, { lines: LOGMEM.slice(-200) });
     if (p === '/api/config' && req.method === 'POST') {
@@ -218,9 +309,9 @@ server.on('upgrade', (req, sock, head) => {
     const dev = DEVS[m[1]]; dev.clients.add(ws); ws.isAlive = true;
     const who = (req.socket.remoteAddress || '').replace('::ffff:', '');
     plog(dev.id, 'Telefon bağlandı: ' + who + ' (' + dev.clients.size + ' istemci)');
-    try { ws.send('[TALAS:SERIAL:' + (dev.state === 'open' ? 'up' : 'down') + ']\r\n'); } catch (e) { }
+    try { ws.send('[TALAS:SERIAL:' + (dev.state === 'open' ? 'up' : 'down') + ']\r\n'); if (dev.job) ws.send('[TALAS:JOB:' + JSON.stringify(dev.jobStatus()) + ']\r\n'); } catch (e) { }
     ws.on('pong', () => { ws.isAlive = true; });
-    ws.on('message', (data, isBin) => { dev.write(isBin ? data : Buffer.from(data.toString(), 'utf8')); });
+    ws.on('message', (data, isBin) => { dev.fromPhone(isBin ? Buffer.from(data) : Buffer.from(data.toString(), 'utf8')); });
     ws.on('close', () => { dev.clients.delete(ws); plog(dev.id, 'Telefon ayrıldı: ' + who + ' (' + dev.clients.size + ' istemci)'); });
     ws.on('error', () => { });
   });

@@ -47,7 +47,7 @@ function evNotify(msg){
     set:function(v){cur=v;if(v)evLog(/^Durduruldu/.test(v)?'warn':'err',v);}});
 })();
 /* iş sırasında düzenli anlık görüntü: sayfa/tarayıcı kapanırsa bir sonraki açılışta fark edilir */
-function evJobActive(){return !!(M.jobRun||(M.running&&M.total>20));}
+function evJobActive(){return !M.pcJob&&!!(M.jobRun||(M.running&&M.total>20));}
 setInterval(function(){
   try{
     if(evJobActive()){localStorage.setItem(EV_JOB,JSON.stringify({t:Date.now(),idx:Math.max(0,M.idx-(M.pend?M.pend.length:0)),total:M.total,state:M.state,ctx:evCtx(),conn:!!M.port}));}
