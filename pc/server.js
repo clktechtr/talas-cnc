@@ -15,9 +15,13 @@ const { WebSocketServer } = require('ws');
 const { SerialPort } = require('serialport');
 
 const DIR = __dirname;
-const ROOT = path.resolve(DIR, '..');              // Talaş dosyaları (index.html, js/, css/ ...)
-const CFG_FILE = path.join(DIR, 'ayar.json');
-const LOG_FILE = path.join(DIR, 'olaylar.log');
+// Paketli (exe) sürümde Talaş dosyaları app/talas içindedir; depodan çalışırken bir üst klasördedir.
+const ROOT = fs.existsSync(path.join(DIR, 'talas', 'index.html')) ? path.join(DIR, 'talas') : path.resolve(DIR, '..');
+// Ayar ve günlük: TALAS_DATA (exe sürümü: %LOCALAPPDATA%\TalasKopru) yoksa bu klasör
+const DATA = process.env.TALAS_DATA || DIR;
+try { fs.mkdirSync(DATA, { recursive: true }); } catch (e) { }
+const CFG_FILE = path.join(DATA, 'ayar.json');
+const LOG_FILE = path.join(DATA, 'olaylar.log');
 const VERSION = '0.1.0';
 
 /* ---------------- ayar ---------------- */

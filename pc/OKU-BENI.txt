@@ -1,0 +1,8 @@
+TALAŞ KÖPRÜ
+1) Bu klasörü bir yere çıkar (ör. C:\TalasKopru). Zip'in içinden çalıştırma.
+2) "Talas Kopru.exe" çift tıkla. Pencere açılmaz; sağ alttaki tepsiye (^ okuna) simge gelir.
+3) Güvenlik duvarı sorarsa "Özel ağlar"a izin ver.
+4) Tepsi simgesine sağ tık: telefon adresi, port ayarları, günlük, "Windows açılınca başlat".
+5) Port ayarında CNC ve plotter için COM portlarını seç.
+Ayar ve günlük: %LOCALAPPDATA%\TalasKopru
+Eski kurulum.bat görevi çalışıyorsa önce: schtasks /end /tn "Talas Kopru" & schtasks /delete /tn "Talas Kopru" /f

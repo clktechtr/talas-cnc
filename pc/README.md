@@ -1,3 +1,7 @@
+## Kolay yol: exe (önerilen)
+Releases > `kopru` > `Talas-Kopru-Windows.zip` indir, bir klasöre çıkar, `Talas Kopru.exe` çift tıkla. Komut istemi yok; tepsi simgesinden yönetilir (adres, port ayarı, günlük, Windows açılınca başlat). Ayrıntı: `OKU-BENI.txt`. Not: "Windows açılınca başlat" kullanıcı oturum açınca çalışır; elektrik gelince tam otomatik için Windows'ta otomatik oturum aç (`netplwiz`) kullan.
+
+## Eski yol: kurulum.bat
 # Talaş PC köprüsü
 
 Telefon (WiFi) ⇄ **PC** ⇄ USB ⇄ Arduino UNO (GRBL: CNC, plotter). ESP gerekmez.

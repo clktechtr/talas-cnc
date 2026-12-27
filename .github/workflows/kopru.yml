@@ -1,0 +1,50 @@
+name: Windows köprü (exe)
+on:
+  push:
+    branches: [main]
+    paths: ['pc/**', 'js/**', 'css/**', 'index.html', 'plotter/**', '.github/workflows/kopru.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+      - name: Bağımlılıklar (Windows ön-derlemeleri)
+        shell: pwsh
+        run: |
+          cd pc
+          npm ci --omit=dev
+      - name: Klasörü hazırla
+        shell: pwsh
+        run: |
+          $o = "dist\Talas-Kopru"
+          New-Item -ItemType Directory -Force "$o\node","$o\app\talas" | Out-Null
+          Copy-Item (Get-Command node).Source "$o\node\node.exe"
+          Copy-Item pc\server.js,pc\package.json "$o\app"
+          Copy-Item pc\public "$o\app\public" -Recurse
+          Copy-Item pc\node_modules "$o\app\node_modules" -Recurse
+          foreach ($i in "index.html","manifest.webmanifest") { Copy-Item $i "$o\app\talas" }
+          foreach ($d in "js","css","vendor","icons") { Copy-Item $d "$o\app\talas\$d" -Recurse }
+          if (Test-Path plotter) { Copy-Item plotter "$o\app\talas\plotter" -Recurse }
+          Copy-Item pc\OKU-BENI.txt "$o\OKU-BENI.txt"
+      - name: Tepsi programını derle
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /target:winexe /optimize+ /out:"dist\Talas-Kopru\Talas Kopru.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll pc\launcher\Launcher.cs
+          if ($LASTEXITCODE -ne 0) { throw "csc hata verdi" }
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\Talas-Kopru -DestinationPath Talas-Kopru-Windows.zip
+      - name: Yayınla
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete kopru --yes --cleanup-tag || true
+          gh release create kopru Talas-Kopru-Windows.zip --title "Talaş Köprü (Windows)" --notes "Zip'i çıkar, 'Talas Kopru.exe' çift tıkla."
