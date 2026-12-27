@@ -15,7 +15,7 @@ pre{background:#0f1217;border:1px solid var(--line);border-radius:10px;padding:1
 </style></head><body>
 <h1>Talaş Köprü</h1><div class="sub" id="sub">PC'ye bağlanılıyor…</div>
 <div id="devs"></div>
-<div><a class="lnk" href="/ayar">Port ayarları</a><a class="lnk" href="#" id="lg">Olay günlüğü</a></div>
+<div><a class="lnk" href="/ayar">Port ayarları</a><a class="lnk" href="#" id="appset" hidden onclick="TalasApp.setup();return false">Uygulama adresini değiştir</a><a class="lnk" href="#" id="lg">Olay günlüğü</a></div>
 <pre id="log" hidden></pre>
 <script>
 const $=s=>document.querySelector(s);
@@ -34,5 +34,6 @@ async function load(){
   }catch(e){$('#sub').textContent='PC\'ye ulaşılamıyor: '+e.message;}
 }
 $('#lg').onclick=async e=>{e.preventDefault();const l=$('#log');l.hidden=!l.hidden;if(!l.hidden){const j=await (await fetch('/api/log')).json();l.textContent=j.lines.slice().reverse().join('\n')||'Kayıt yok';}};
+if(window.TalasApp)document.getElementById('appset').hidden=false;
 load();setInterval(load,4000);
 </script></body></html>

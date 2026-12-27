@@ -8,20 +8,23 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
+
+set NODEVER=v22.12.0
+if exist "%~dp0node\node.exe" goto nodevar
 where node >nul 2>&1
-if errorlevel 1 (
-  echo Node.js bulunamadi.
-  where winget >nul 2>&1
-  if not errorlevel 1 (
-    echo winget ile Node.js LTS kuruluyor...
-    winget install -e --id OpenJS.NodeJS.LTS --accept-package-agreements --accept-source-agreements
-    echo Kurulum bitti. Bu pencereyi kapatip kurulum.bat dosyasini TEKRAR yonetici olarak calistir.
-  ) else (
-    echo https://nodejs.org adresinden "LTS" surumunu kur, sonra kurulum.bat dosyasini tekrar calistir.
-  )
-  pause
-  exit /b 1
-)
+if not errorlevel 1 goto nodevar
+echo [0/5] Node.js indiriliyor (tasinabilir surum, sisteme kurulmaz)...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -Uri https://nodejs.org/dist/%NODEVER%/node-%NODEVER%-win-x64.zip -OutFile '%~dp0node.zip'"
+if errorlevel 1 ( echo Node.js indirilemedi. Internet baglantisini kontrol et, ya da https://nodejs.org adresinden LTS kur. & pause & exit /b 1 )
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -Force '%~dp0node.zip' '%~dp0'"
+if exist "%~dp0node" rmdir /s /q "%~dp0node"
+rename "%~dp0node-%NODEVER%-win-x64" node
+del "%~dp0node.zip"
+:nodevar
+if exist "%~dp0node\node.exe" set "PATH=%~dp0node;%PATH%"
+node -v
+if errorlevel 1 ( echo Node.js calistirilamadi. & pause & exit /b 1 )
+
 echo [1/5] Paketler kuruluyor...
 call npm install --omit=dev
 if errorlevel 1 ( echo npm install basarisiz. Internet baglantisini kontrol et. & pause & exit /b 1 )

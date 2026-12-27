@@ -130,6 +130,13 @@ async function settingsReset(){
   settingsSync();toast('Ayarlar varsayılana döndü.');
 }
 function download(name,text,type){
+  if(window.TalasApp&&window.TalasApp.saveFile){
+    try{
+      var rd=new FileReader();
+      rd.onload=function(){var d=String(rd.result),i=d.indexOf(',');window.TalasApp.saveFile(name,d.slice(i+1),type||'text/plain');};
+      rd.readAsDataURL(new Blob([text],{type:type||'text/plain'}));return;
+    }catch(e){}
+  }
   try{
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'text/plain'}));a.download=name;
     document.body.appendChild(a);a.click();a.remove();toast('İndirme başlatıldı: '+name);

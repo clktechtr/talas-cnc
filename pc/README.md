@@ -14,7 +14,7 @@ Telefonda `http://PC-IP:8080/` açılır: CNC için **Talaş**, plotter için pl
 ## Kurulum (PC, Windows)
 1. Bu repoyu indir: GitHub → Code → Download ZIP, `C:\talas-cnc` gibi bir yere çıkar (ya da `git clone`).
 2. `pc\kurulum.bat` dosyasına **sağ tık → Yönetici olarak çalıştır**. Şunları yapar:
-   Node.js yoksa kurar (winget varsa), paketleri indirir, uykuyu/hazırda bekletmeyi kapatır, USB seçmeli askıya almayı kapatır, güvenlik duvarında 8080 portuna izin verir, oturum açılınca köprüyü başlatan görev ekler.
+   Node.js yoksa taşınabilir sürümü `pc\node` klasörüne indirir (Windows 10/11 LTSC'de winget olmadığı için sisteme kurmaz), paketleri indirir, uykuyu/hazırda bekletmeyi kapatır, USB seçmeli askıya almayı kapatır, güvenlik duvarında 8080 portuna izin verir, oturum açılınca köprüyü başlatan görev ekler.
 3. `pc\baslat.bat` ile başlat. Pencerede `http://192.168.x.x:8080/` adresi yazar.
 4. Telefondan o adresi aç → **Port ayarları**'ndan CNC ve Plotter için USB portunu seç, ad ver, Kaydet.
 5. Telefonda CNC kartındaki **Aç** → Talaş açılır, kendiliğinden bağlanır.
