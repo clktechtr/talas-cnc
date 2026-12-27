@@ -223,7 +223,13 @@ server.on('upgrade', (req, sock, head) => {
 });
 setInterval(() => { wss.clients.forEach(ws => { if (!ws.isAlive) { try { ws.terminate(); } catch (e) { } return; } ws.isAlive = false; try { ws.ping(); } catch (e) { } }); }, 10000);
 
-server.on('error', e => { plog('sunucu', 'Sunucu hatası: ' + e.message + (e.code === 'EADDRINUSE' ? ' (port ' + CFG.port + ' başka bir program tarafından kullanılıyor)' : '')); process.exit(1); });
+server.on('error', e => {
+  if (e.code === 'EADDRINUSE') {
+    plog('sunucu', 'Port ' + CFG.port + ' zaten kullanımda. Köprü büyük olasılıkla zaten çalışıyor (otomatik başlatma görevi). Tarayıcıda http://localhost:' + CFG.port + '/ aç.');
+    process.exit(3);
+  }
+  plog('sunucu', 'Sunucu hatası: ' + e.message); process.exit(1);
+});
 server.listen(CFG.port, '0.0.0.0', () => {
   plog('sunucu', 'Talaş köprüsü ' + VERSION + ' hazır. Telefondan aç: ' + ips().map(a => 'http://' + a + ':' + CFG.port + '/').join('  '));
 });
