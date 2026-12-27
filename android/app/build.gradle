@@ -10,8 +10,9 @@ android {
         applicationId 'tr.talas.cnc'
         minSdk 24
         targetSdk 34
-        versionCode (System.getenv('APK_VERSION_CODE') ?: '1').toInteger()
-        versionName '0.1.' + (System.getenv('APK_VERSION_CODE') ?: '0')
+        def vc = Integer.parseInt(System.getenv('APK_VERSION_CODE') ?: '1')
+        versionCode = vc
+        versionName = '0.1.' + vc
     }
 
     signingConfigs {
