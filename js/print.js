@@ -78,10 +78,10 @@ function prtDraw(){
 function prtFmt(sec){sec=Math.max(0,Math.round(sec));var h=Math.floor(sec/3600),m=Math.floor(sec%3600/60),s=sec%60,p=function(n){return String(n).padStart(2,'0');};return (h?h+':':'')+p(m)+':'+p(s);}
 function prtBuild(){
   var w=document.createElement('div');w.id='prt';
-  w.innerHTML='<div class="wh-top"><b>Yazdır</b><span id="prSt">—</span><button class="btn sm" data-pr="fs">Tam ekran</button><button class="btn sm" data-pr="close">Kapat ✕</button></div>'+
+  w.innerHTML='<div class="wh-top"><b>Yazdır</b><i class="led" id="prLed"></i><span id="prSt">—</span><button class="btn sm ico evbell" data-act="events" aria-label="Bildirimler" title="Bildirimler"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 004 0"/></svg><b hidden></b></button><button class="btn sm" data-pr="fs">Tam ekran</button><button class="btn sm" data-pr="close">Kapat ✕</button></div>'+
     '<div class="wh-pos"><div><span>X</span><b id="prX">–</b></div><div><span>Y</span><b id="prY">–</b></div><div><span>Z</span><b id="prZ">–</b></div></div>'+
     '<div id="prStage"></div>'+
-    '<div class="pr-steps"><button class="btn" data-pr="conn" id="prConn">Bağlan</button><button class="btn" data-pr="zprobe">Z probe</button><button class="btn" data-pr="hm" id="prHm">Yükseklik haritası</button></div>'+
+    '<div class="pr-steps"><button class="btn" data-pr="zprobe">Z probe</button><button class="btn" data-pr="hm" id="prHm">Yükseklik haritası</button></div>'+
     '<div class="pr-info" id="prInfo"></div>'+
     '<canvas id="prtCv"></canvas>'+
     '<div class="wh-bar"><i id="prBar"></i></div>'+
@@ -100,8 +100,7 @@ function prtBuild(){
 function prtAct(a){
   if(a==='close'){prtClose();return;}
   if(a==='fs'){var el=document.documentElement;try{if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen();}catch(e){}return;}
-  if(a==='conn'){machAction(M.port?'disconnect':'connect','');return;}
-  if(!M.port){toast('Önce makineye bağlan.');return;}
+  if(!M.port){toast('Önce El çarkı sayfasından makineye bağlan.');return;}
   if(a==='zprobe'){zProbe();return;}
   if(a==='hm'){if(V.mode==='pcb'&&PM)pcbHmStart();else probeMap();return;}
   if(a==='start'){if(M.running||M.jobRun){toast('İş zaten sürüyor.');return;}if(V.mode==='pcb'){if(!PM){toast('PCB yüklü değil.');return;}pcbWizStart();}else drawWizStart();return;}
@@ -116,7 +115,7 @@ function prtRefresh(){
   var busy=!!(M.running||M.jobRun);
   $('#prSt').textContent=M.silent?'YANIT YOK':(M.port?(M.state||'Bağlı').split(':')[0]+(M.paused?' · duraklatıldı':''):'Bağlı değil');
   w.classList.toggle('bad',!!M.silent||/^Alarm/i.test(M.state||''));
-  $('#prConn').textContent=M.port?'Bağlantı: açık':'Bağlan';$('#prConn').classList.toggle('on',!!M.port);
+  var led=$('#prLed');if(led)led.className='led'+(M.silent||/^Alarm/i.test(M.state||'')?' bad':(M.port&&M.gotStatus?' on':(M.port?' wait':'')));
   var hm=V.mode==='pcb'?(S.pcb&&S.pcb.useHm?(typeof PHMS!=='undefined'&&(PHMS.top||PHMS.bottom)?'hazır':'yok'):'kapalı'):(S.hm?'hazır':'yok');
   $('#prHm').textContent='Yükseklik haritası · '+hm;
   var st=$('#prStage');

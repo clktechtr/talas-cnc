@@ -67,15 +67,17 @@ function panelApp(){
   var th=document.documentElement.dataset.theme||(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'),pl=isPortraitLayout();
   return '<div><h3>Görünüm</h3>'+
     '<div class="f"><span>Tema</span><div class="seg two"><button data-act="theme:light" aria-pressed="'+(th==='light')+'">Açık</button><button data-act="theme:dark" aria-pressed="'+(th==='dark')+'">Koyu</button></div></div>'+
+    '<div class="f" style="margin-top:8px"><span>Açılış sayfası</span><div class="seg"><button data-act="startmode:draw" aria-pressed="'+(startMode()==='draw')+'">Çizim</button><button data-act="startmode:pcb" aria-pressed="'+(startMode()==='pcb')+'">PCB</button><button data-act="startmode:last" aria-pressed="'+(startMode()==='last')+'">Son kullanılan</button></div></div>'+
     '<div class="f" style="margin-top:8px"><span>Ekran düzeni</span><div class="seg two"><button data-act="layoutset:landscape" aria-pressed="'+(!pl)+'">▭ Yatay</button><button data-act="layoutset:portrait" aria-pressed="'+pl+'">▯ Dikey (15,6" portre)</button></div></div>'+
     '<div style="margin-top:8px">'+chk('Çalışma alanında ölçüleri göster','set','dims',!!S.set.dims)+'</div>'+
     '<div style="margin-top:8px"><label class="chk"><input type="checkbox" data-act="hints"'+(hintsOn()?' checked':'')+'>Açıklama yazılarını göster</label></div>'+
-    '<div class="note" style="margin-top:6px">Yatay / dikey düzeni üst çubuktaki düğmeyle de değiştirebilirsin. Paneli ayırıcı çubuğu sürükleyerek büyütüp küçültebilirsin.</div></div>'+
+    '<div class="note" style="margin-top:6px">Paneli ayırıcı çubuğu sürükleyerek büyütüp küçültebilirsin.</div></div>'+
     '<div><h3>Klavye kısayolları</h3><div class="note">Makine sayfasında ok tuşlarıyla X/Y, Page Up/Down ile Z hareketi, Boşluk ile kilit açma gibi kısayollar var. Hepsi değiştirilebilir, istediğin düğmeye tuş atayabilirsin.</div><div class="actions" style="margin-top:8px"><button class="btn sm" data-act="mn:keys">Kısayolları düzenle</button></div></div>'+
     '<div><h3>Menü düzeni</h3><div class="note">Panel gruplarının başındaki ⠿ tutamağıyla gruplar sürüklenip istediğin sıraya konur. Sıra bu tarayıcıda saklanır.</div>'+
     '<div class="actions" style="margin-top:8px"><button class="btn sm" data-act="grpreset">Tüm menü sıralarını sıfırla</button></div></div>'+
     panelBak();
 }
+function startMode(){try{return localStorage.getItem('talas-start')||'last';}catch(e){return 'last';}}
 function hintsOn(){try{return localStorage.getItem('talas-hints')!=='off';}catch(e){return true;}}
 function hintsApply(){document.documentElement.dataset.hints=hintsOn()?'on':'off';}
 hintsApply();
@@ -209,6 +211,7 @@ document.addEventListener('click',function(e){
     case 'layoutset':setLayout(arg);break;
     case 'theme':themeApply(arg);renderPanel();break;
     case 'settings':toggleSettings();break;
+    case 'startmode':try{localStorage.setItem('talas-start',arg);}catch(er){}renderPanel();break;
     case 'hints':try{localStorage.setItem('talas-hints',b.checked?'on':'off');}catch(er){}hintsApply();break;
     case 'grpreset':V.order={};grpOrderSave();renderPanel();toast('Menü sıraları varsayılana döndü.');break;
     case 'pickone':V.sel=[arg];render();renderPanel();break;
@@ -380,5 +383,6 @@ function toggleLayout(){
   ['projFile','setFile'].forEach(function(id){var el=$('#'+id);if(!el)return;el.addEventListener('change',function(){var f=el.files&&el.files[0];if(f){if(id==='projFile')importProjFile(f);else settingsImportFile(f);}el.value='';});});
 })();
 fit();
+(function(){var sm=startMode(),lm='draw';try{lm=localStorage.getItem('talas-lastmode')||'draw';}catch(e){}var want=sm==='last'?lm:sm;if(want==='pcb')setMode('pcb');})();
 bridgeInit();
 window.TalasDebug={get PM(){return PM;},pcbLayout:pcbLayout,runLines:runLines,PW:PW,S:S,V:V,CNC:CNC,M:M,T3:T3,render:render,renderPv:renderPv,renderPanel:renderPanel,fit:fit,setPage:setPage,computeTrim:computeTrim,pcbStages:pcbStages,pcbSt:function(){return {PM:PM};},setMode:setMode,grblCheck:grblCheck,Mset:function(o){M.set=o;}};

@@ -85,7 +85,8 @@ function renderPages(){
   var NM=V.mode==='pcb'?{draw:'Kart',cam:'Ayarlar',sim:'Önizle',mach:'Kazı'}:{draw:'Çizim',cam:'Ayarlar',sim:'Önizle',mach:'Kes'};['draw','cam','sim','mach'].forEach(function(k){var sp=$('#pages [data-act="page:'+k+'"] span');if(sp)sp.textContent=NM[k];});
   var NUM={draw:'1',sim:'2',mach:'3',cam:'⚙'};
   ['draw','cam','sim','mach'].forEach(function(k){var bb=$('#pages [data-act="page:'+k+'"]');if(bb){var bq=bb.querySelector('b');if(bq)bq.textContent=NUM[k];bb.style.order='';bb.style.display=k==='cam'?'none':'';}});
-  var gs=$('#bSettings');if(gs){gs.setAttribute('aria-pressed',String(V.page==='cam'));gs.title=V.page==='cam'?'Ayarlardan çık':'Ayarlar: takımlar, makine, proje, görünüm, yedek';}
+  var gs=$('#mnSettings span');if(gs)gs.textContent=V.page==='cam'?'Ayarlardan çık':'Ayarlar';
+  var md=V.mode||'draw',m1=$('#mnDraw span'),m2=$('#mnPcb span');if(m1)m1.textContent=(md==='draw'?'✓ ':'')+'Çizim modu';if(m2)m2.textContent=(md==='pcb'?'✓ ':'')+'PCB modu';
   $$('#modeSeg [data-act]').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.act==='appmode:'+(V.mode||'draw')?'true':'false');});
 }
 function toggleSettings(){setPage(V.page==='cam'?(V.backPage&&V.backPage!=='cam'&&pagesFor(V.backPage)?V.backPage:'draw'):'cam');}

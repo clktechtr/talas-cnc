@@ -24,13 +24,15 @@ function evLog(k,msg,ctx,when){
 }
 function evUnread(){var s=evSeen();return evAll().filter(function(e){return (e.s||e.t)>s&&(e.k==='err'||e.k==='warn');});}
 function evBadge(){
-  var b=document.getElementById('bEv');if(!b)return;
   var u=evUnread(),er=u.filter(function(e){return e.k==='err';}).length;
-  b.classList.toggle('alarm',er>0);
-  var n=b.querySelector('b');n.textContent=u.length?u.length:'';n.hidden=!u.length;
+  [].forEach.call(document.querySelectorAll('.evbell'),function(b){
+    b.classList.toggle('alarm',er>0);
+    var n=b.querySelector('b');if(n){n.textContent=u.length?u.length:'';n.hidden=!u.length;}
+  });
 }
 function evNotify(msg){
   try{
+    if(window.TalasApp&&window.TalasApp.notify){if(document.hidden||window.__bg)window.TalasApp.notify('Talaş: makine hatası',msg.slice(0,300));return;}
     if(!document.hidden||!window.Notification||Notification.permission!=='granted')return;
     var o={body:msg.slice(0,180),tag:'talas-err',requireInteraction:true};
     if(navigator.serviceWorker&&navigator.serviceWorker.ready)navigator.serviceWorker.ready.then(function(r){r.showNotification('Talaş: makine hatası',o);}).catch(function(){});

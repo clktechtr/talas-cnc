@@ -1,6 +1,12 @@
 package tr.talas.cnc;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.pm.PackageManager;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -91,6 +97,9 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
+        }
         load();
     }
 
@@ -148,6 +157,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        web.evaluateJavascript("window.__bg=false", null);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        // WebView'ı duraklatma: iş sürerken sayfa zamanlayıcıları çalışmaya devam etsin.
+        web.evaluateJavascript("window.__bg=true", null);
     }
 
     /** Sayfadan çağrılır: window.TalasApp.* */
@@ -161,6 +178,25 @@ public class MainActivity extends Activity {
                 sp.edit().putString("addr", a).apply();
                 load();
             });
+        }
+
+        /** Hata bildirimi: uygulama arka plandayken telefona gerçek Android bildirimi gösterir. */
+        @JavascriptInterface
+        public void notify(final String title, final String body) {
+            try {
+                NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+                if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel("talas_err") == null) {
+                    NotificationChannel ch = new NotificationChannel("talas_err", "Makine hataları", NotificationManager.IMPORTANCE_HIGH);
+                    nm.createNotificationChannel(ch);
+                }
+                Intent i = new Intent(MainActivity.this, MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent pi = PendingIntent.getActivity(MainActivity.this, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(MainActivity.this, "talas_err") : new Notification.Builder(MainActivity.this);
+                nb.setSmallIcon(android.R.drawable.ic_dialog_alert).setContentTitle(title).setContentText(body)
+                        .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true);
+                nm.notify(1, nb.build());
+            } catch (Exception ignored) { }
         }
 
         @JavascriptInterface

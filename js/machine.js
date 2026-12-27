@@ -30,6 +30,7 @@ function mPre(){
   el.innerHTML=R.map(function(r){return '<div class="chk" style="cursor:default"><b style="color:var(--'+(r[0]?'ok':'danger')+')">'+(r[0]?'✓':'✕')+'</b><span><b>'+r[1]+'</b> · '+r[2]+'</span></div>';}).join('')+(all?'<div class="note">Hazır. "Kazıma iş akışı" sekmesinden başlat; her adım onayla ilerler.</div>':'');
 }
 function mChip(){
+  if(typeof connRender==='function')connRender();
   var c=$('#mChip');if(!c)return;
   var s=M.state||'',on=!!M.port,al=/^Alarm/i.test(s),w=s.split(':')[0];
   var tr={Idle:'Hazır',Run:'Çalışıyor',Hold:'Beklemede',Jog:'Hareket',Home:'Home',Door:'Kapak açık',Check:'Kontrol modu',Sleep:'Uyku',Alarm:'ALARM'};
@@ -331,6 +332,7 @@ async function bridgeInit(){
     var q=new URLSearchParams(location.search).get('dev'),seg=(location.pathname.split('/')[1]||''),dev=q&&j.devices[q]?q:(j.devices[seg]?seg:'cnc');
     if(!j.devices[dev])dev=Object.keys(j.devices)[0];
     M.bridge={dev:dev,name:j.devices[dev].name,host:j.host};
+    document.documentElement.dataset.wl='1';if(V.page==='mach')setPage('draw');
     if(typeof renderPanel==='function')renderPanel();mRefresh();
     mConnect('bridge',true);
     setInterval(function(){if(M.bridge&&!M.port&&!M.manualOff&&!M.connecting)mConnect('bridge',true);},3000);

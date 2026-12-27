@@ -119,7 +119,7 @@ pre.log{height:130px;min-height:80px}
 .jog .btn{justify-content:center;font-family:var(--mono)}
 .bar{height:8px;border-radius:99px;background:var(--panel2);overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--accent)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;z-index:20;max-width:90vw}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;z-index:2500;max-width:90vw}
 /* SVG */
 .wp{fill:var(--wood);stroke:var(--wood-edge);stroke-width:2;vector-effect:non-scaling-stroke}
 .gridp{fill:none;stroke:var(--grid);stroke-width:1;vector-effect:non-scaling-stroke}
@@ -540,3 +540,40 @@ html,body{min-height:100%}
 .pr-info{flex:none;font-size:12px;color:var(--warn)}.pr-info:empty{display:none}
 #prStage{flex:none}#prStage:empty{display:none}
 #prt .wh-stop{flex:none}
+
+/* ---- v57: başlık: ☰ solda · logo ortada · LED, çark, yazdır, bildirim sağda ---- */
+.app header.top{position:relative}
+.app header.top .brand{font-size:0;gap:0}
+.app header.top .brand i{display:block}
+#mChip{order:1}#bWheel{order:2}#bPrint{order:3}#bEv{order:4}
+@media (max-width:700px){
+  .app header.top .brand{position:absolute;left:50%;top:calc(max(4px,env(safe-area-inset-top,0px)) + 6px);transform:translateX(-50%);margin:0;pointer-events:none;z-index:1}
+  .app header.top .brand i{display:block;width:22px;height:22px}
+  .app[data-page="cam"] #stage{display:none}
+}
+html[data-wl] #pages [data-act="page:mach"]{display:none}
+html[data-wl] #pages{justify-content:space-around}
+#modeSeg{display:none!important}
+@media (max-width:700px){
+  .app header.top .mchip{width:30px;height:30px;min-height:0;padding:0;border-radius:50%;justify-content:center;flex:none}
+  .app header.top .mchip i{margin:0}
+  .app header.top .hright{gap:2px;align-items:center}
+}
+
+.led{width:12px;height:12px;border-radius:50%;background:#8a949f;display:inline-block;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.08)}
+.led.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}.led.bad{background:var(--danger);box-shadow:0 0 8px var(--danger)}.led.wait{background:var(--warn)}
+#wheel .wh-top,#prt .wh-top{gap:8px}
+#wheel .wh-top #whSt,#prt .wh-top #prSt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evbell{position:relative}.evbell b{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:8px;background:var(--accent);color:var(--accent-fg);font-size:10px;line-height:16px;text-align:center;padding:0 3px}
+.evbell.alarm{border-color:#e5484d}.evbell.alarm b{background:#e5484d;color:#fff}
+.wh-conn{display:flex;align-items:center;gap:8px;flex:none;font-size:13px}.wh-conn span{flex:1;min-width:0;color:var(--muted)}
+#conn{position:fixed;inset:0;z-index:410;background:var(--bg);color:var(--fg);display:none;flex-direction:column;gap:8px;overflow:auto;padding-top:max(12px,env(safe-area-inset-top,0px));padding-bottom:max(16px,env(safe-area-inset-bottom,0px));padding-left:max(12px,env(safe-area-inset-left,0px));padding-right:max(12px,env(safe-area-inset-right,0px))}
+#connBody{flex:1;overflow:auto}
+.pr-steps{grid-template-columns:1fr 1.3fr}
+
+/* uygulama (APK / köprü) görünümü */
+html[data-wl]{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}
+html[data-wl] body{-webkit-user-select:none;user-select:none}
+html[data-wl] input,html[data-wl] textarea,html[data-wl] select{-webkit-user-select:text;user-select:text}
+html[data-wl] .btn,html[data-wl] .tool,html[data-wl] #pages button{min-height:40px}
+html[data-wl] #pages button{font-weight:600}

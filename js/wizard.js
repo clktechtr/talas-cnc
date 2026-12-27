@@ -469,6 +469,7 @@ function setMode(m){
     V.mode='draw';
     var tbl=S.table;restore(DRAWSNAP);S.table=tbl;H.u=DRAWH.u;H.r=DRAWH.r;DRAWSNAP=null;V.gen=null;V.simObj=null;V.simN=null;
   }
+  try{localStorage.setItem('talas-lastmode',m);}catch(e){}
   V.pv=false;V.page='draw';V.tabs={};V.tab=pagesFor('draw')[0][0];V.view='path';
   renderPages();render();renderPanel();renderPv();
   if(m==='pcb'&&!PM&&!window.__noSample)setTimeout(function(){if(!PM&&V.mode==='pcb')pcbLoadSample();},0);
