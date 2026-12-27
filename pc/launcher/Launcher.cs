@@ -4,6 +4,8 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
@@ -11,8 +13,9 @@ using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-static class Program
+public static class Program
 {
+    public static void CopyDirPublic(string from, string to) { CopyDir(from, to); }
     static void CopyDir(string from, string to)
     {
         Directory.CreateDirectory(to);
@@ -48,9 +51,15 @@ static class Program
     [STAThread]
     static void Main()
     {
-        bool created;
-        Mutex mx = new Mutex(true, "TalasKopruTray", out created);
-        if (!created)
+        Mutex mx = new Mutex(false, "TalasKopruTray");
+        bool got = false;
+        for (int i = 0; i < 20 && !got; i++)
+        {
+            try { got = mx.WaitOne(0); }
+            catch (AbandonedMutexException) { got = true; }
+            if (!got) Thread.Sleep(500);
+        }
+        if (!got)
         {
             MessageBox.Show("Talaş Köprü zaten çalışıyor. Sağ alttaki (gizli simgeler ^) tepsiye bak.", "Talaş Köprü");
             return;
@@ -108,6 +117,8 @@ class Tray : ApplicationContext
         miAuto.CheckOnClick = true;
         miAuto.Checked = IsAuto();
         miAuto.Click += delegate { SetAuto(miAuto.Checked); };
+        ToolStripMenuItem miUpd = new ToolStripMenuItem("Güncellemeyi şimdi denetle");
+        miUpd.Click += delegate { CheckUpdate(true); };
         ToolStripMenuItem miRestart = new ToolStripMenuItem("Köprüyü yeniden başlat");
         miRestart.Click += delegate { StopNode(); fastFails = 0; StartNode(); };
         ToolStripMenuItem miQuit = new ToolStripMenuItem("Çıkış");
@@ -120,9 +131,13 @@ class Tray : ApplicationContext
         m.Items.Add(miLog);
         m.Items.Add(new ToolStripSeparator());
         m.Items.Add(miAuto);
+        m.Items.Add(miUpd);
         m.Items.Add(miRestart);
         m.Items.Add(miQuit);
         ni.ContextMenuStrip = m;
+        menuHost = m;
+        m.CreateControl();
+        IntPtr hh = m.Handle;
         ni.DoubleClick += delegate { Open("http://localhost:" + port + "/"); };
 
         string first = Path.Combine(dataDir, "ilk-calistirma.txt");
@@ -139,7 +154,118 @@ class Tray : ApplicationContext
         timer.Interval = 3000;
         timer.Tick += delegate { Watch(); };
         timer.Start();
+
+        updTimer = new System.Windows.Forms.Timer();
+        updTimer.Interval = 6 * 3600 * 1000;
+        updTimer.Tick += delegate { CheckUpdate(false); };
+        updTimer.Start();
+        System.Windows.Forms.Timer first = new System.Windows.Forms.Timer();
+        first.Interval = 20000;
+        first.Tick += delegate { first.Stop(); CheckUpdate(false); };
+        first.Start();
     }
+
+    System.Windows.Forms.Timer updTimer;
+    bool updating;
+    const string RelUrl = "https://api.github.com/repos/clktechtr/talas-cnc/releases/tags/kopru";
+
+    string LocalSha()
+    {
+        try { string f = Path.Combine(appDir, "surum.txt"); return File.Exists(f) ? File.ReadAllText(f).Trim() : ""; }
+        catch { return ""; }
+    }
+
+    bool BridgeBusy()
+    {
+        try
+        {
+            using (WebClient w = new WebClient())
+            {
+                string j = w.DownloadString("http://127.0.0.1:" + port + "/api/info");
+                return Regex.IsMatch(j, "\"busy\"\\s*:\\s*true");
+            }
+        }
+        catch { return false; }
+    }
+
+    void Balloon(string t, string m, ToolTipIcon ic)
+    {
+        try { ni.ShowBalloonTip(6000, t, m, ic); } catch { }
+    }
+
+    // Arka planda: GitHub'daki sürümün sha'sı farklıysa zip'i indirip yerinde günceller, yeniden başlar.
+    void CheckUpdate(bool manual)
+    {
+        if (updating) { if (manual) Balloon("Talaş Köprü", "Güncelleme zaten sürüyor.", ToolTipIcon.Info); return; }
+        updating = true;
+        ThreadPool.QueueUserWorkItem(delegate
+        {
+            string tmp = null;
+            bool restart = false;
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                string json;
+                using (WebClient w = new WebClient())
+                {
+                    w.Headers["User-Agent"] = "TalasKopru";
+                    json = w.DownloadString(RelUrl);
+                }
+                Match ms = Regex.Match(json, "sha:([0-9a-f]{40})");
+                Match mu = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*Talas-Kopru-Windows\\.zip)\"");
+                if (!ms.Success || !mu.Success) { if (manual) Balloon("Talaş Köprü", "Sürüm bilgisi okunamadı.", ToolTipIcon.Warning); return; }
+                if (ms.Groups[1].Value == LocalSha()) { if (manual) Balloon("Talaş Köprü", "Güncel sürümdesin.", ToolTipIcon.Info); return; }
+                if (BridgeBusy()) { if (manual) Balloon("Talaş Köprü", "Makinede iş sürüyor, güncelleme sonra denenecek.", ToolTipIcon.Warning); return; }
+                Balloon("Talaş Köprü", "Yeni sürüm indiriliyor...", ToolTipIcon.Info);
+                tmp = Path.Combine(Path.GetTempPath(), "talas-upd-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(tmp);
+                string zip = Path.Combine(tmp, "u.zip");
+                using (WebClient w = new WebClient())
+                {
+                    w.Headers["User-Agent"] = "TalasKopru";
+                    w.DownloadFile(mu.Groups[1].Value, zip);
+                }
+                string ex = Path.Combine(tmp, "x");
+                ZipFile.ExtractToDirectory(zip, ex);
+                string srcRoot = Path.Combine(ex, "Talas-Kopru");
+                if (!Directory.Exists(srcRoot)) srcRoot = ex;
+                if (BridgeBusy()) return;
+                ctlInvoke(delegate { StopNode(); });
+                try { Directory.Delete(appDir, true); } catch { }
+                string exeOld = exePath + ".eski";
+                try { if (File.Exists(exeOld)) File.Delete(exeOld); } catch { }
+                File.Move(exePath, exeOld);
+                Program.CopyDirPublic(srcRoot, baseDir);
+                restart = true;
+            }
+            catch (Exception e)
+            {
+                Balloon("Talaş Köprü", "Güncelleme başarısız: " + e.Message, ToolTipIcon.Error);
+                ctlInvoke(delegate { fastFails = 0; if (node == null && !quitting) StartNode(); });
+            }
+            finally
+            {
+                updating = false;
+                try { if (tmp != null) Directory.Delete(tmp, true); } catch { }
+            }
+            if (restart)
+            {
+                ctlInvoke(delegate
+                {
+                    quitting = true;
+                    ni.Visible = false;
+                    try { Process.Start(new ProcessStartInfo(exePath) { WorkingDirectory = baseDir, UseShellExecute = false }); } catch { }
+                    Application.Exit();
+                });
+            }
+        });
+    }
+
+    void ctlInvoke(Action a)
+    {
+        try { if (menuHost != null && menuHost.IsHandleCreated) menuHost.Invoke(a); else a(); } catch { }
+    }
+    Control menuHost;
 
     void ReadPort()
     {

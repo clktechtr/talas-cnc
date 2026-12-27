@@ -14,7 +14,7 @@ button.sec{background:#2c333f}.row{display:flex;gap:8px}.row>*{flex:1}
 </style></head><body>
 <a href="/">← Geri</a><h1>Port ayarları</h1>
 <div class="note">Her makine için bir USB portu seç, ad ver ve Kaydet'e bas. Port numarası (COM3 gibi) USB girişi değişince değişebilir; seri numarası olan kartlar yine bulunur. Kaydet'ten sonra seri port yeniden açılır (Arduino bir kez resetlenir).</div>
-<div id="devs"></div>
+<div id="warn" style="color:#fb7185;margin:8px 0"></div><div id="devs"></div>
 <div class="row"><button id="save">Kaydet</button><button class="sec" id="ref">Portları yenile</button></div>
 <div class="st" id="msg"></div>
 <script>
@@ -24,11 +24,13 @@ async function load(){
   ports=await (await fetch('/api/ports')).json();info=await (await fetch('/api/info',{cache:'no-store'})).json();draw();
 }
 function draw(){
+  $('#warn').textContent=info.listErr?'Port listesi alınamadı: '+info.listErr+' — aşağıya port adını (ör. COM4) elle yazabilirsin.':'';
   $('#devs').innerHTML=Object.keys(info.devices).map(id=>{
     const d=info.devices[id];
     const opts='<option value="">— seçilmedi —</option>'+ports.map(p=>'<option value="'+p.path+'"'+(p.path===d.port?' selected':'')+'>'+p.path+(p.manufacturer?' · '+p.manufacturer:'')+(p.serialNumber?' · sn '+p.serialNumber:'')+'</option>').join('')+(d.port&&!ports.some(p=>p.path===d.port)?'<option value="'+d.port+'" selected>'+d.port+' (şu an takılı değil)</option>':'');
     return '<div class="card" data-id="'+id+'"><b>'+id.toUpperCase()+'</b> <span class="st '+(d.state==='open'?'ok':'bad')+'">'+(ST[d.state]||d.state)+'</span>'+
       '<label>Ad</label><input class="nm" value="'+d.name+'"><label>USB portu</label><select class="pt">'+opts+'</select>'+
+      '<label>Port elle yaz (liste boşsa, ör. COM4)</label><input class="pm" placeholder="COM4" value="'+(d.port&&!ports.some(p=>p.path===d.port)?d.port:'')+'">'+
       '<label>Baud</label><select class="bd">'+[115200,250000,57600,9600].map(b=>'<option'+(b===+d.baud?' selected':'')+'>'+b+'</option>').join('')+'</select></div>';
   }).join('');
 }
@@ -36,7 +38,7 @@ $('#ref').onclick=load;
 $('#save').onclick=async()=>{
   const devices={};
   document.querySelectorAll('.card').forEach(c=>{
-    const path=c.querySelector('.pt').value,p=ports.find(x=>x.path===path);
+    const path=(c.querySelector('.pm').value.trim().toUpperCase()||c.querySelector('.pt').value),p=ports.find(x=>x.path===path);
     devices[c.dataset.id]={name:c.querySelector('.nm').value,port:path,serial:p?p.serialNumber:'',baud:+c.querySelector('.bd').value};
   });
   const r=await fetch('/api/config',{method:'POST',body:JSON.stringify({devices})});

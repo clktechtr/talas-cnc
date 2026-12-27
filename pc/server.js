@@ -13,6 +13,29 @@ const os = require('os');
 const { StringDecoder } = require('string_decoder');
 const { WebSocketServer } = require('ws');
 const { SerialPort } = require('serialport');
+const { execFile } = require('child_process');
+
+/* Port listesi: önce serialport; boş/hatalıysa Windows'ta PowerShell ile (Aygıt Yöneticisi'ndeki COM adları) */
+let LIST_ERR = '';
+async function listPorts() {
+  let l = [], err = '';
+  try { l = await SerialPort.list(); } catch (e) { err = 'serialport: ' + (e && e.message || e); }
+  if (l.length) { LIST_ERR = ''; return l; }
+  if (process.platform === 'win32') {
+    const w = await new Promise(r => {
+      execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        "Get-CimInstance Win32_PnPEntity | Where-Object { $_.Name -match '\\(COM\\d+\\)' } | ForEach-Object { $_.Name }"],
+        { windowsHide: true, timeout: 15000 }, (e, out) => {
+          if (e) { err += ' · powershell: ' + e.message; return r([]); }
+          const o = []; String(out).split(/\r?\n/).forEach(t => { const m = /^(.*)\((COM\d+)\)\s*$/.exec(t.trim()); if (m) o.push({ path: m[2], friendlyName: m[1].trim(), manufacturer: m[1].trim() }); });
+          r(o);
+        });
+    });
+    if (w.length) { LIST_ERR = err; return w; }
+  }
+  LIST_ERR = err || 'Hiç seri port bulunamadı (kablo takılı mı, sürücü yüklü mü?)';
+  return l;
+}
 
 const DIR = __dirname;
 // Paketli (exe) sürümde Talaş dosyaları app/talas içindedir; depodan çalışırken bir üst klasördedir.
@@ -70,7 +93,7 @@ class Dev {
   notify() { this.broadcast('[TALAS:SERIAL:' + (this.state === 'open' ? 'up' : 'down') + ']\r\n'); }
   async resolvePath() {
     const c = this.cfg; if (!c || (!c.port && !c.serial)) return '';
-    let list = []; try { list = await SerialPort.list(); } catch (e) { }
+    let list = []; try { list = await listPorts(); } catch (e) { }
     if (c.serial) { const m = list.find(p => p.serialNumber && p.serialNumber === c.serial); if (m) return m.path; }
     return c.port || '';
   }
@@ -235,7 +258,7 @@ function info() {
     const c = CFG.devices[id], v = DEVS[id];
     d[id] = { name: c.name, port: c.port, serial: c.serial, baud: c.baud, app: c.app, state: v ? v.state : 'nocfg', err: v ? v.err : '', clients: v ? v.clients.size : 0, lastRx: v ? v.lastRx : 0 };
   });
-  return { bridge: true, version: VERSION, host: os.hostname(), ips: ips(), port: CFG.port, devices: d };
+  return { bridge: true, version: VERSION, listErr: LIST_ERR, busy: Object.keys(DEVS).some(k => DEVS[k].jobBusy()), host: os.hostname(), ips: ips(), port: CFG.port, devices: d };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -245,7 +268,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (p === '/api/info') return json(res, 200, info());
     if (p === '/api/ports') {
-      let l = []; try { l = await SerialPort.list(); } catch (e) { }
+      let l = []; try { l = await listPorts(); } catch (e) { }
       return json(res, 200, l.map(x => ({ path: x.path, manufacturer: x.manufacturer || '', serialNumber: x.serialNumber || '', vendorId: x.vendorId || '', productId: x.productId || '', friendlyName: x.friendlyName || '' })));
     }
     let jm = /^\/api\/job\/([a-z0-9_-]+)$/.exec(p);

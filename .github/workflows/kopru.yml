@@ -31,12 +31,13 @@ jobs:
           foreach ($i in "index.html","manifest.webmanifest") { Copy-Item $i "$o\app\talas" }
           foreach ($d in "js","css","vendor","icons") { Copy-Item $d "$o\app\talas\$d" -Recurse }
           if (Test-Path plotter) { Copy-Item plotter "$o\app\talas\plotter" -Recurse }
+          Set-Content -NoNewline -Path "$o\app\surum.txt" -Value "${{ github.sha }}"
           Copy-Item pc\OKU-BENI.txt "$o\OKU-BENI.txt"
       - name: Tepsi programını derle
         shell: pwsh
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:winexe /optimize+ /out:"dist\Talas-Kopru\Talas Kopru.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll pc\launcher\Launcher.cs
+          & $csc /nologo /target:winexe /optimize+ /out:"dist\Talas-Kopru\Talas Kopru.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll pc\launcher\Launcher.cs
           if ($LASTEXITCODE -ne 0) { throw "csc hata verdi" }
       - name: Zip
         shell: pwsh
@@ -47,4 +48,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete kopru --yes --cleanup-tag || true
-          gh release create kopru Talas-Kopru-Windows.zip --title "Talaş Köprü (Windows)" --notes "Zip'i çıkar, 'Talas Kopru.exe' çift tıkla."
+          gh release create kopru Talas-Kopru-Windows.zip --title "Talaş Köprü (Windows)" --notes "Zip'i çıkar, 'Talas Kopru.exe' çift tıkla. sha:${{ github.sha }}"
