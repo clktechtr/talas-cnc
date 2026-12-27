@@ -31,6 +31,7 @@ public static class Program
         string src = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
         string dst = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalasKopru"), "program");
         if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase)) return false;
+        bool firstInstall = !Directory.Exists(dst);
         try
         {
             CopyDir(src, dst);
@@ -38,7 +39,7 @@ public static class Program
             mx.ReleaseMutex();
             mx.Dispose();
             Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dst, UseShellExecute = false });
-            MessageBox.Show("Talaş Köprü şu klasöre kuruldu:\n" + dst + "\n\nBu klasörü (ör. masaüstündeki) artık silebilirsin. Program sağ alt tepsiden çalışacak.", "Talaş Köprü");
+            if (firstInstall) MessageBox.Show("Talaş Köprü şu klasöre kuruldu:\n" + dst + "\n\nBu klasörü (ör. masaüstündeki) artık silebilirsin. Program sağ alt tepsiden çalışacak.", "Talaş Köprü");
             return true;
         }
         catch (Exception e)
@@ -116,6 +117,7 @@ class Tray : ApplicationContext
         miAuto = new ToolStripMenuItem("Windows açılınca başlat");
         miAuto.CheckOnClick = true;
         miAuto.Checked = IsAuto();
+        if (miAuto.Checked) SetAuto(true); // kayıt eski konumu gösteriyorsa güncelle
         miAuto.Click += delegate { SetAuto(miAuto.Checked); };
         ToolStripMenuItem miUpd = new ToolStripMenuItem("Güncellemeyi şimdi denetle");
         miUpd.Click += delegate { CheckUpdate(true); };
