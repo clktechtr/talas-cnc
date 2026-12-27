@@ -13,6 +13,38 @@ using Microsoft.Win32;
 
 static class Program
 {
+    static void CopyDir(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+        foreach (string f in Directory.GetFiles(from))
+            File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true);
+        foreach (string d in Directory.GetDirectories(from))
+            CopyDir(d, Path.Combine(to, Path.GetFileName(d)));
+    }
+
+    // Kalıcı klasörde değilse: kendini %LOCALAPPDATA%\TalasKopru\program içine kopyala ve oradan başlat.
+    static bool Relocate(Mutex mx)
+    {
+        string src = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        string dst = Path.Combine(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalasKopru"), "program");
+        if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase)) return false;
+        try
+        {
+            CopyDir(src, dst);
+            string exe = Path.Combine(dst, Path.GetFileName(Application.ExecutablePath));
+            mx.ReleaseMutex();
+            mx.Dispose();
+            Process.Start(new ProcessStartInfo(exe) { WorkingDirectory = dst, UseShellExecute = false });
+            MessageBox.Show("Talaş Köprü şu klasöre kuruldu:\n" + dst + "\n\nBu klasörü (ör. masaüstündeki) artık silebilirsin. Program sağ alt tepsiden çalışacak.", "Talaş Köprü");
+            return true;
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show("Kalıcı klasöre kopyalanamadı, bulunduğu yerden çalışacak: " + e.Message, "Talaş Köprü");
+            return false;
+        }
+    }
+
     [STAThread]
     static void Main()
     {
@@ -24,6 +56,7 @@ static class Program
             return;
         }
         Application.EnableVisualStyles();
+        if (Relocate(mx)) return;
         Application.Run(new Tray());
         GC.KeepAlive(mx);
     }

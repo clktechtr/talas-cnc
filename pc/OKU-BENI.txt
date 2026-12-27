@@ -1,5 +1,5 @@
 TALAŞ KÖPRÜ
-1) Bu klasörü bir yere çıkar (ör. C:\TalasKopru). Zip'in içinden çalıştırma.
+1) Zip'i herhangi bir yere çıkar, "Talas Kopru.exe" çift tıkla. İlk çalıştırmada kendini %LOCALAPPDATA%\TalasKopru\program klasörüne kurar; çıkardığın klasörü sonra silebilirsin.
 2) "Talas Kopru.exe" çift tıkla. Pencere açılmaz; sağ alttaki tepsiye (^ okuna) simge gelir.
 3) Güvenlik duvarı sorarsa "Özel ağlar"a izin ver.
 4) Tepsi simgesine sağ tık: telefon adresi, port ayarları, günlük, "Windows açılınca başlat".
