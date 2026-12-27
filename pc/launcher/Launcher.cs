@@ -159,10 +159,10 @@ class Tray : ApplicationContext
         updTimer.Interval = 6 * 3600 * 1000;
         updTimer.Tick += delegate { CheckUpdate(false); };
         updTimer.Start();
-        System.Windows.Forms.Timer first = new System.Windows.Forms.Timer();
-        first.Interval = 20000;
-        first.Tick += delegate { first.Stop(); CheckUpdate(false); };
-        first.Start();
+        System.Windows.Forms.Timer firstChk = new System.Windows.Forms.Timer();
+        firstChk.Interval = 20000;
+        firstChk.Tick += delegate { firstChk.Stop(); CheckUpdate(false); };
+        firstChk.Start();
     }
 
     System.Windows.Forms.Timer updTimer;
