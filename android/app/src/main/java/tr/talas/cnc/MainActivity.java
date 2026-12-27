@@ -23,6 +23,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -30,8 +31,15 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.io.OutputStream;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
 
 /** Talaş: PC köprüsündeki Talaş sayfasını tam ekran gösteren ince WebView kabuğu. */
 public class MainActivity extends Activity {
@@ -41,6 +49,9 @@ public class MainActivity extends Activity {
     private SharedPreferences sp;
     private long lastBack = 0;
     private boolean onSetup = false;
+    /** PC'siz mod: /plotter/ istekleri uygulamanın içindeki kopyadan karşılanır. */
+    private volatile boolean offline = false;
+    private volatile String offlineHost = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -63,6 +74,22 @@ public class MainActivity extends Activity {
 
         web.addJavascriptInterface(new Bridge(), "TalasApp");
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                String p = u.getPath();
+                if (!offline || p == null || !p.startsWith("/plotter/") || p.contains("..") || !offlineHost.equals(u.getHost())) return null;
+                String f = p.substring(1);
+                if (f.endsWith("/")) f += "index.html";
+                String mime = f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "application/javascript"
+                        : f.endsWith(".css") ? "text/css" : f.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream";
+                try {
+                    return new WebResourceResponse(mime, "utf-8", getAssets().open(f));
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, null);
+                }
+            }
+
             @Override
             public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame() && !onSetup) {
@@ -110,12 +137,43 @@ public class MainActivity extends Activity {
     }
 
     private void load() {
+        final String a = sp.getString("addr", "");
+        offline = false;
+        if (a.isEmpty()) { showSetup(null); return; }
+        // Evde değilken sayfa dakikalarca beklemesin: önce köprüye kısaca bak
+        new Thread(() -> {
+            boolean ok = true;
+            try (Socket s = new Socket()) {
+                Uri u = Uri.parse("http://" + a);
+                s.connect(new InetSocketAddress(u.getHost(), u.getPort() < 0 ? 80 : u.getPort()), 2500);
+            } catch (Exception e) {
+                ok = false;
+            }
+            final boolean up = ok;
+            runOnUiThread(() -> {
+                if (up) {
+                    onSetup = false;
+                    web.loadUrl("http://" + a + "/");
+                } else showSetup("PC'ye ulaşılamadı. Evde değilsen \"PC'siz çizim\"e bas.");
+            });
+        }).start();
+    }
+
+    /** Aynı adresten açılır: PC'ye ulaşılır hale gelince sayfa köprüye kendisi bağlanır. */
+    private void openOffline() {
         String a = sp.getString("addr", "");
-        if (a.isEmpty()) showSetup(null);
-        else {
-            onSetup = false;
-            web.loadUrl("http://" + a + "/");
-        }
+        if (a.isEmpty()) a = "talas.local:8080";
+        offlineHost = Uri.parse("http://" + a).getHost();
+        offline = true;
+        onSetup = false;
+        web.loadUrl("http://" + a + "/plotter/");
+    }
+
+    private File projectFile(String id) {
+        if (id == null || !id.matches("[a-z0-9-]{1,40}")) return null;
+        File dir = new File(getFilesDir(), "projects");
+        dir.mkdirs();
+        return new File(dir, id + ".json");
     }
 
     private void showSetup(String err) {
@@ -197,6 +255,54 @@ public class MainActivity extends Activity {
                         .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true);
                 nm.notify(1, nb.build());
             } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public void offline() {
+            runOnUiThread(() -> openOffline());
+        }
+
+        /** Kayıtlı projeler telefonda dosya olarak durur (PC adresi değişse de kaybolmaz). */
+        @JavascriptInterface
+        public String storeList() {
+            JSONArray a = new JSONArray();
+            String[] names = new File(getFilesDir(), "projects").list();
+            if (names != null) for (String n : names) if (n.endsWith(".json")) a.put(n.substring(0, n.length() - 5));
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public String storeGet(String id) {
+            File f = projectFile(id);
+            if (f == null) return "";
+            try (InputStream in = new FileInputStream(f)) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] b = new byte[8192];
+                int n;
+                while ((n = in.read(b)) > 0) out.write(b, 0, n);
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public boolean storeSet(String id, String json) {
+            File f = projectFile(id);
+            if (f == null) return false;
+            File tmp = new File(f.getPath() + ".tmp");
+            try (OutputStream o = new FileOutputStream(tmp)) {
+                o.write(json.getBytes(StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                return false;
+            }
+            return tmp.renameTo(f);
+        }
+
+        @JavascriptInterface
+        public void storeDel(String id) {
+            File f = projectFile(id);
+            if (f != null) f.delete();
         }
 
         @JavascriptInterface

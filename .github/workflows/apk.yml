@@ -2,7 +2,7 @@ name: APK derle
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/apk.yml']
+    paths: ['android/**', 'plotter/**', '.github/workflows/apk.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -18,6 +18,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Plotter'ı uygulamaya koy
+        run: cp -r plotter android/app/src/main/assets/plotter
       - name: Derle
         working-directory: android
         env:
