@@ -245,6 +245,8 @@ document.addEventListener('click',function(e){
     case 'play':if(V.play)stopPlay();else startPlay();break;
     case 'copy':copyText(ensureGen().gcode,'G-code kopyalandı ('+ensureGen().lines.length+' satır).');break;
     case 'dl':download(safeName()+'.nc',ensureGen().gcode);break;
+    case 'appbridge':appBridge();break;
+    case 'appupdate':window.TalasApp.checkUpdate();break;
     case 'exportproj':download(safeName()+'.talas.json',snapshot(),'application/json');break;
     case 'copyproj':copyText(snapshot(),'Proje metni kopyalandı.');break;
     case 'importproj':$('#projFile').click();break;
@@ -385,4 +387,6 @@ function toggleLayout(){
 fit();
 (function(){var sm=startMode(),lm='draw';try{lm=localStorage.getItem('talas-lastmode')||'draw';}catch(e){}var want=sm==='last'?lm:sm;if(want==='pcb')setMode('pcb');})();
 bridgeInit();
+if(window.TalasApp&&window.TalasApp.connect)$('[data-act="appbridge"]').hidden=false;
+if(window.TalasApp&&window.TalasApp.checkUpdate)$('[data-act="appupdate"]').hidden=false;
 window.TalasDebug={get PM(){return PM;},pcbLayout:pcbLayout,runLines:runLines,PW:PW,S:S,V:V,CNC:CNC,M:M,T3:T3,render:render,renderPv:renderPv,renderPanel:renderPanel,fit:fit,setPage:setPage,computeTrim:computeTrim,pcbStages:pcbStages,pcbSt:function(){return {PM:PM};},setMode:setMode,grblCheck:grblCheck,Mset:function(o){M.set=o;}};

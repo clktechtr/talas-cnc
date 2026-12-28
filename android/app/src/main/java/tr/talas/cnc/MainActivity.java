@@ -2,6 +2,7 @@ package tr.talas.cnc;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -34,12 +35,17 @@ import java.io.FileOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
+import java.net.URL;
 import java.net.Socket;
 import java.io.OutputStream;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Talaş: PC köprüsündeki Talaş sayfasını tam ekran gösteren ince WebView kabuğu. */
 public class MainActivity extends Activity {
@@ -129,6 +135,83 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
         }
         load();
+        checkUpdate(false);
+    }
+
+    private static final String RELEASE_API = "https://api.github.com/repos/clktechtr/talas-cnc/releases/tags/apk";
+    private static final String APK_URL = "https://github.com/clktechtr/talas-cnc/releases/download/apk/Talas.apk";
+
+    /** Yayındaki APK daha yeniyse sorar; indirme telefonun tarayıcısıyla yapılır. manual: güncelse de bildir. */
+    private void checkUpdate(final boolean manual) {
+        new Thread(() -> {
+            int latest = -1;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(RELEASE_API).openConnection();
+                c.setConnectTimeout(5000);
+                c.setReadTimeout(5000);
+                try (InputStream in = c.getInputStream()) {
+                    String body = new JSONObject(new String(readAll(in), StandardCharsets.UTF_8)).optString("body");
+                    Matcher m = Pattern.compile("Sürüm: (\\d+)").matcher(body);
+                    if (m.find()) latest = Integer.parseInt(m.group(1));
+                }
+            } catch (Exception ignored) { }
+            int mine = 0;
+            try { mine = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception ignored) { }
+            final int now = mine, next = latest;
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                if (next > now) {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Yeni sürüm var")
+                            .setMessage("Sürüm " + next + " (sende " + now + "). İndirilen dosyaya dokunup \"Güncelle\" de. Kayıtların silinmez.")
+                            .setPositiveButton("İndir", (d, w) -> {
+                                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))); } catch (Exception ignored) { }
+                            })
+                            .setNegativeButton("Sonra", null)
+                            .show();
+                } else if (manual) {
+                    toast(next < 0 ? "Güncelleme denetlenemedi (internet var mı?)" : "Uygulama güncel (sürüm " + now + ")");
+                }
+            });
+        }).start();
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+
+    private static byte[] readAll(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        return out.toByteArray();
+    }
+
+    /** Uygulama içinden köprüye bağlan: aynı adresteyse sayfa yenilenmez, kendisi bağlanır. */
+    private void connectBridge(String addr, final String app) {
+        String t = addr.trim().replaceFirst("^https?://", "").replaceAll("/.*$", "");
+        if (t.isEmpty()) return;
+        final String a = t.indexOf(':') < 0 ? t + ":8080" : t;
+        toast("Köprü aranıyor…");
+        new Thread(() -> {
+            boolean ok = true;
+            try (Socket s = new Socket()) {
+                Uri u = Uri.parse("http://" + a);
+                s.connect(new InetSocketAddress(u.getHost(), u.getPort() < 0 ? 80 : u.getPort()), 2500);
+            } catch (Exception e) {
+                ok = false;
+            }
+            final boolean up = ok;
+            runOnUiThread(() -> {
+                if (!up) { toast("Köprüye ulaşılamadı: " + a); return; }
+                sp.edit().putString("addr", a).apply();
+                offline = false;
+                String cur = web.getUrl();
+                if (cur != null && a.equals(Uri.parse(cur).getAuthority())) toast("Köprü bulundu, bağlanıyor");
+                else web.loadUrl("http://" + a + "/" + ("cnc".equals(app) ? "cnc" : "plotter") + "/");
+            });
+        }).start();
     }
 
     private String currentHost() {
@@ -256,6 +339,16 @@ public class MainActivity extends Activity {
                         .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true);
                 nm.notify(1, nb.build());
             } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public void connect(final String addr, final String app) {
+            runOnUiThread(() -> connectBridge(addr, app));
+        }
+
+        @JavascriptInterface
+        public void checkUpdate() {
+            runOnUiThread(() -> MainActivity.this.checkUpdate(true));
         }
 
         @JavascriptInterface

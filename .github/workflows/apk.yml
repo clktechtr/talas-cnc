@@ -38,4 +38,4 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk Talas.apk
           gh release delete apk --yes --cleanup-tag || true
-          gh release create apk Talas.apk --title "Talaş Android uygulaması (APK)" --notes "Son derleme: ${{ github.sha }}. Telefona indirip kur (bilinmeyen kaynaklara izin ver)."
+          gh release create apk Talas.apk --title "Talaş Android uygulaması (APK)" --notes "Sürüm: ${{ github.run_number }}. Son derleme: ${{ github.sha }}. Telefona indirip kur (bilinmeyen kaynaklara izin ver)."

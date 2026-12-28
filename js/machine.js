@@ -343,6 +343,11 @@ async function bridgeInit(){
     if(window.TalasApp&&location.pathname.indexOf('/cnc/')===0)setTimeout(bridgeInit,5000);
   }
 }
+/* APK: ana ekrana dönmeden köprüye bağlan */
+function appBridge(){
+  var app=window.TalasApp,a=window.prompt('PC köprü adresi (PC\'deki köprü penceresinde yazar)',app.addr()||'192.168.1.50:8080');
+  if(a&&a.trim())app.connect(a.trim(),'cnc');
+}
 async function mDisconnect(){
   M.manualOff=true;M.closing=true;wakeOff();M.running=false;clearInterval(M.poll);
   try{if(M.reader)await M.reader.cancel();}catch(_){}
