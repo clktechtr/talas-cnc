@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     private SharedPreferences sp;
     private long lastBack = 0;
     private boolean onSetup = false;
-    /** PC'siz mod: /plotter/ istekleri uygulamanın içindeki kopyadan karşılanır. */
+    /** PC'siz mod: /plotter/ ve /cnc/ istekleri uygulamanın içindeki kopyadan karşılanır. */
     private volatile boolean offline = false;
     private volatile String offlineHost = "";
 
@@ -78,11 +78,12 @@ public class MainActivity extends Activity {
             public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
                 String p = u.getPath();
-                if (!offline || p == null || !p.startsWith("/plotter/") || p.contains("..") || !offlineHost.equals(u.getHost())) return null;
-                String f = p.substring(1);
+                if (!offline || p == null || !(p.startsWith("/plotter/") || p.startsWith("/cnc/")) || p.contains("..") || !offlineHost.equals(u.getHost())) return null;
+                String f = p.startsWith("/cnc/") ? "talas/" + p.substring(5) : p.substring(1);
                 if (f.endsWith("/")) f += "index.html";
                 String mime = f.endsWith(".html") ? "text/html" : f.endsWith(".js") ? "application/javascript"
-                        : f.endsWith(".css") ? "text/css" : f.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream";
+                        : f.endsWith(".css") ? "text/css" : f.endsWith(".svg") ? "image/svg+xml" : f.endsWith(".png") ? "image/png"
+                        : f.endsWith(".webmanifest") || f.endsWith(".json") ? "application/json" : "application/octet-stream";
                 try {
                     return new WebResourceResponse(mime, "utf-8", getAssets().open(f));
                 } catch (Exception e) {
@@ -154,19 +155,19 @@ public class MainActivity extends Activity {
                 if (up) {
                     onSetup = false;
                     web.loadUrl("http://" + a + "/");
-                } else showSetup("PC'ye ulaşılamadı. Evde değilsen \"PC'siz çizim\"e bas.");
+                } else showSetup("PC'ye ulaşılamadı. Evde değilsen \"PC'siz\" düğmelerinden birine bas.");
             });
         }).start();
     }
 
     /** Aynı adresten açılır: PC'ye ulaşılır hale gelince sayfa köprüye kendisi bağlanır. */
-    private void openOffline() {
+    private void openOffline(String app) {
         String a = sp.getString("addr", "");
         if (a.isEmpty()) a = "talas.local:8080";
         offlineHost = Uri.parse("http://" + a).getHost();
         offline = true;
         onSetup = false;
-        web.loadUrl("http://" + a + "/plotter/");
+        web.loadUrl("http://" + a + ("cnc".equals(app) ? "/cnc/" : "/plotter/"));
     }
 
     private File projectFile(String id) {
@@ -258,8 +259,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void offline() {
-            runOnUiThread(() -> openOffline());
+        public void offline(final String app) {
+            runOnUiThread(() -> openOffline(app));
         }
 
         /** Kayıtlı projeler telefonda dosya olarak durur (PC adresi değişse de kaybolmaz). */

@@ -338,7 +338,10 @@ async function bridgeInit(){
     mConnect('bridge',true);
     setInterval(function(){if(M.bridge&&!M.port&&!M.manualOff&&!M.connecting)mConnect('bridge',true);},3000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden&&M.bridge&&!M.port&&!M.manualOff&&!M.connecting)mConnect('bridge',true);});
-  }catch(e){}
+  }catch(e){
+    /* APK'da PC'siz açıldıysa: eve gelip PC'ye ulaşılınca bağlan */
+    if(window.TalasApp&&location.pathname.indexOf('/cnc/')===0)setTimeout(bridgeInit,5000);
+  }
 }
 async function mDisconnect(){
   M.manualOff=true;M.closing=true;wakeOff();M.running=false;clearInterval(M.poll);
