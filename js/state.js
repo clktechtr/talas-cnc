@@ -51,7 +51,8 @@ function redo(){if(V.mode==='pcb'||!H.r.length)return;H.u.push(snapshot());resto
 var saveT=null;
 function save(){clearTimeout(saveT);saveT=setTimeout(function(){try{if(V.mode==='pcb'&&DRAWSNAP){var o=JSON.parse(DRAWSNAP);o.table=S.table;o.probe=S.probe;o.hmcfg=S.hmcfg;if(o.set)o.set.arcs=S.set.arcs;DRAWSNAP=JSON.stringify(o);localStorage.setItem(KEY,DRAWSNAP);pcbSave();}else localStorage.setItem(KEY,snapshot());}catch(e){}},400);}
 function load(){
-  try{var t=localStorage.getItem(KEY);if(t){restore(t);return true;}}catch(e){}
+  /* yükseklik haritası açılışta kendiliğinden uygulanmaz (Yazdır ekranından elle seçilir) */
+  try{var t=localStorage.getItem(KEY);if(t){restore(t);S.hm=null;S.set.useHm=false;return true;}}catch(e){}
   return false;
 }
 

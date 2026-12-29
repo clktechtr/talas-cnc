@@ -12,6 +12,10 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.provider.Settings;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -54,6 +58,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCb;
     private SharedPreferences sp;
     private long lastBack = 0;
+    private WifiManager.WifiLock wifiLock;
     private boolean onSetup = false;
     /** PC'siz mod: /plotter/ ve /cnc/ istekleri uygulamanın içindeki kopyadan karşılanır. */
     private volatile boolean offline = false;
@@ -300,6 +305,15 @@ public class MainActivity extends Activity {
         super.onResume();
         web.onResume();
         web.evaluateJavascript("window.__bg=false", null);
+        // WiFi güç tasarrufu köprü bağlantısını geciktirmesin
+        try {
+            if (wifiLock == null) {
+                WifiManager wm = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                wifiLock = wm.createWifiLock(Build.VERSION.SDK_INT >= 29 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "talas");
+                wifiLock.setReferenceCounted(false);
+            }
+            wifiLock.acquire();
+        } catch (Exception ignored) { }
     }
 
     @Override
@@ -307,6 +321,25 @@ public class MainActivity extends Activity {
         super.onPause();
         // WebView'ı duraklatma: iş sürerken sayfa zamanlayıcıları çalışmaya devam etsin.
         web.evaluateJavascript("window.__bg=true", null);
+        try { if (wifiLock != null) wifiLock.release(); } catch (Exception ignored) { }
+    }
+
+    private boolean canReadAll() {
+        if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+        return checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void findZips(File dir, int depth, java.util.List<File> out) {
+        File[] l = dir.listFiles();
+        if (l == null || depth > 9 || out.size() > 2000) return;
+        for (File f : l) {
+            String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+            if (f.isDirectory()) {
+                // Android/media (WhatsApp) taranır; Android/data ve obb okunamaz
+                if (n.startsWith(".") || (dir.getName().equals("Android") && (n.equals("data") || n.equals("obb")))) continue;
+                findZips(f, depth + 1, out);
+            } else if (n.endsWith(".zip")) out.add(f);
+        }
     }
 
     /** Sayfadan çağrılır: window.TalasApp.* */
@@ -339,6 +372,60 @@ public class MainActivity extends Activity {
                         .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true);
                 nm.notify(1, nb.build());
             } catch (Exception ignored) { }
+        }
+
+        /** Telefondaki tüm zip dosyaları (yeniden eskiye). İzin yoksa {"need":true}. */
+        @JavascriptInterface
+        public String listZips() {
+            try {
+                if (!canReadAll()) return "{\"need\":true}";
+                java.util.List<File> l = new java.util.ArrayList<>();
+                File root = Environment.getExternalStorageDirectory();
+                findZips(root, 0, l);
+                java.util.Collections.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+                JSONArray arr = new JSONArray();
+                for (int i = 0; i < l.size() && i < 200; i++) {
+                    File f = l.get(i);
+                    arr.put(new JSONObject().put("path", f.getAbsolutePath()).put("name", f.getName())
+                            .put("dir", f.getParent().replace(root.getAbsolutePath(), "")).put("size", f.length()).put("time", f.lastModified()));
+                }
+                return new JSONObject().put("files", arr).toString();
+            } catch (Exception e) {
+                return "{\"files\":[]}";
+            }
+        }
+
+        @JavascriptInterface
+        public void askFiles() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName())));
+                    } else requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, 3);
+                } catch (Exception e) {
+                    try { startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception ignored) { }
+                }
+            });
+        }
+
+        /** Yalnızca telefon hafızasındaki .zip dosyası okunur; base64 döner. */
+        @JavascriptInterface
+        public String readZip(String path) {
+            try {
+                File f = new File(path).getCanonicalFile();
+                String root = Environment.getExternalStorageDirectory().getCanonicalPath() + "/";
+                if (!f.getPath().startsWith(root) || !f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".zip") || f.length() > 20_000_000) return "";
+                try (InputStream in = new FileInputStream(f)) {
+                    return Base64.encodeToString(readAll(in), Base64.NO_WRAP);
+                }
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void copy(final String text) {
+            runOnUiThread(() -> ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Talaş", text)));
         }
 
         @JavascriptInterface

@@ -92,6 +92,7 @@ function pcbLoadFiles(files,pre){
     V.tab='pfile';V.tabs.draw='pfile';renderPanel();pcbView(true);
     var have=[r.top?'üst bakır':'',r.bottom?'alt bakır':'',r.outline.length?'kart kenarı':'',r.holes.length?r.holes.length+' delik':''].filter(Boolean).join(', ');
     if(pre)return;
+    pcbStore();
     toast('PCB okundu: '+have+'.');
     setTimeout(pcbEarlyCheck,700);
     if(r.notes.length)setTimeout(function(){toast(r.notes.join(' '));},3200);
@@ -123,6 +124,31 @@ function pcbSampleFiles(){
   ];
 }
 function pcbLoadSample(){pcbLoadFiles(null,pcbSampleFiles());}
+/* Yüklenen Gerber telefonda saklanır: uygulama kapanıp açılınca örnek kart değil, kendi kartın gelir */
+function pcbDb(mode,fn){
+  return new Promise(function(res){
+    try{
+      var o=indexedDB.open('talas',1);
+      o.onupgradeneeded=function(){o.result.createObjectStore('kv');};
+      o.onerror=function(){res(null);};
+      o.onsuccess=function(){var db=o.result,tx=db.transaction('kv',mode),rq=fn(tx.objectStore('kv'));tx.oncomplete=function(){db.close();res(rq.result);};tx.onerror=function(){db.close();res(null);};};
+    }catch(e){res(null);}
+  });
+}
+function pcbStore(){if(PM&&PM.fl&&!PM.sample)pcbDb('readwrite',function(st){return st.put({fl:PM.fl,force:PM.force},'pcb');});}
+function pcbForget(){pcbDb('readwrite',function(st){return st.delete('pcb');});}
+async function pcbRestoreOrSample(){
+  var o=await pcbDb('readonly',function(st){return st.get('pcb');});
+  if(PM||V.mode!=='pcb')return;
+  if(o&&o.fl&&window.ClipperLib){
+    try{
+      var force=o.force||{},r=CNC.pcbBuild(o.fl.map(function(f){return {name:f.name,text:f.text,force:force[f.name]||null};}));
+      PM={r:r,id:Date.now(),files:o.fl.length,fl:o.fl,force:force,sample:false};PM.r0=r;pcbRotApply();
+      V.pstage=null;PCBG=null;PV.fit='stock';pcbApply();renderPanel();pcbView(true);render();return;
+    }catch(e){}
+  }
+  pcbLoadSample();
+}
 function pcbIsVia(h){return !!(h.via||(h.plated&&h.d<=S.pcb.drill.viaMax));}
 function pcbRebuild(name,role){
   if(!PM||!PM.fl)return;
@@ -131,7 +157,7 @@ function pcbRebuild(name,role){
   try{r=CNC.pcbBuild(PM.fl.map(function(f){return {name:f.name,text:f.text,force:PM.force[f.name]||null};}));}catch(err){toast('Gerber okunamadı: '+(err.message||err));return;}
   PM.r0=r;PM.r=r;PM._vor=null;pcbRotApply();
   var U=S.pcb.use;U.top=!!r.top;U.bottom=!!r.bottom;
-  S.pcb.groups={};V.pstage=null;PCBG=null;PV.fit='stock';pcbSave();pcbApply();renderPanel();pcbView(true);
+  S.pcb.groups={};V.pstage=null;PCBG=null;PV.fit='stock';pcbSave();pcbStore();pcbApply();renderPanel();pcbView(true);
   toast('Katman rolü güncellendi: '+(r.top?'üst bakır, ':'')+(r.bottom?'alt bakır, ':'')+(r.outline.length?'kart kenarı, ':'')+r.holes.length+' delik.');
 }
 var PROLE_OPT=[['auto','Otomatik'],['top','Üst bakır'],['bottom','Alt bakır'],['outline','Kart kenarı'],['drillP','Delik (kaplamalı)'],['drillN','Delik (kaplamasız)'],['skip','Yok say']];
@@ -1024,6 +1050,30 @@ panelBody.addEventListener('change',function(e){
   if(/^iso\.passes$|^mill\.passes$|^mill\.tabN$/.test(p)&&typeof v==='number')pcbSet(p,Math.max(1,Math.round(v)));
   pcbTouch(true);
 });
+/* APK: telefondaki bütün zip'leri listele (WhatsApp klasörü dahil) */
+function pcbPickFile(){
+  var app=window.TalasApp;
+  if(!app||!app.listZips){$('#pcbZip').click();return;}
+  var old=document.querySelector('.zipdlg');if(old)old.remove();
+  var r={files:[]};try{r=JSON.parse(app.listZips());}catch(e){}
+  var d=document.createElement('div');d.className='evdlg zipdlg';d.setAttribute('role','dialog');
+  var body=r.need?'<div class="note keep">Tüm zip dosyalarını (WhatsApp dahil) listelemek için "Tüm dosyalara erişim" izni gerekli. İzni açıp geri dön, sonra "Yenile".</div><button class="btn primary" data-zp="perm">İzin ver</button>'
+    :(r.files.length?r.files.map(function(f,i){return '<button class="btn ziprow" data-zi="'+i+'"><b>'+esc(f.name)+'</b><small>'+new Date(f.time).toLocaleDateString('tr-TR')+' · '+Math.max(1,Math.round(f.size/1024))+' KB · '+esc(f.dir||'/')+'</small></button>';}).join(''):'<div class="note keep">Zip dosyası bulunamadı.</div>');
+  d.innerHTML='<div class="kbcard evcard"><h4>Gerber zip seç</h4><div class="evlist">'+body+'</div><div class="actions" style="margin-top:10px"><button class="btn sm" data-zp="re">Yenile</button><button class="btn sm" data-zp="other">Başka dosya…</button><button class="btn primary" data-zp="close">Kapat</button></div></div>';
+  d.addEventListener('click',function(e){
+    var t=e.target;
+    if(t===d||t.closest('[data-zp="close"]')){d.remove();return;}
+    if(t.closest('[data-zp="perm"]')){app.askFiles();return;}
+    if(t.closest('[data-zp="re"]')){d.remove();pcbPickFile();return;}
+    if(t.closest('[data-zp="other"]')){d.remove();$('#pcbZip').click();return;}
+    var b=t.closest('[data-zi]');if(!b)return;
+    var f=r.files[+b.dataset.zi],data=app.readZip(f.path);
+    if(!data){toast('Dosya okunamadı.');return;}
+    var bin=atob(data),u=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    d.remove();pcbLoadFiles([new File([u],f.name,{type:'application/zip'})]);
+  });
+  document.body.appendChild(d);
+}
 /* ================= PDF'den PCB (raster izleme) ================= */
 var PDFS=null,PDFV='3.11.174',PDFCDN='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+PDFV+'/';
 function pdfLoadScript(src){return new Promise(function(res,rej){var s=document.createElement('script');s.src=src;s.onload=res;s.onerror=function(){rej(new Error('PDF kütüphanesi yüklenemedi. İnternet bağlantısını kontrol et.'));};document.head.appendChild(s);});}
@@ -1125,7 +1175,7 @@ async function pdfConvert(){
     var x0=1e18,x1=-1e18,y0=1e18,y1=-1e18;rr.forEach(function(q){q.forEach(function(p){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1]);});});
     S.pcb.rectOutline=true;
     var keepRot=wasPdf?(+S.pcb.rot||0):0;
-    PM={r:r,id:Date.now(),files:1,src:'pdf'};PM.r0=r;S.pcb.rot=keepRot;pcbRotApply();
+    pcbForget();PM={r:r,id:Date.now(),files:1,src:'pdf'};PM.r0=r;S.pcb.rot=keepRot;pcbRotApply();
     var U2=S.pcb.use;U2.top=!!r.top;U2.bottom=!!r.bottom;
     if(r.top&&r.bottom&&S.pcb.first!=='top'&&S.pcb.first!=='bottom')S.pcb.first='bottom';
     S.pcb.groups={};V.pstage=null;PCBG=null;PV.fit='stock';pcbSave();

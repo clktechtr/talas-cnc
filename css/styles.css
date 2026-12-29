@@ -578,3 +578,11 @@ html[data-wl] body{-webkit-user-select:none;user-select:none}
 html[data-wl] input,html[data-wl] textarea,html[data-wl] select{-webkit-user-select:text;user-select:text}
 html[data-wl] .btn,html[data-wl] .tool,html[data-wl] #pages button{min-height:40px}
 html[data-wl] #pages button{font-weight:600}
+
+/* yazdır ekranı: probe onayı, kayıtlı harita */
+#prZp.done{border-color:var(--ok);color:var(--ok)}
+.pr-saved{display:flex;gap:8px;align-items:center;font-size:12px;opacity:.85}
+.pr-saved[hidden],#prRe[hidden]{display:none}
+.pr-saved span{flex:1}
+.ziprow{display:block;width:100%;text-align:left;margin-bottom:6px;height:auto;white-space:normal;word-break:break-all}
+.ziprow small{display:block;opacity:.65;font-weight:400}

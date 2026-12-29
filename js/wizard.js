@@ -116,7 +116,7 @@ async function pcbWizStep(steps,i){
     ok=await G(askHm?'Z probe ve yükseklik haritası':'Z probe (yeni uç)',
       'Ucun boyuna göre Z0 ayarlamak için <b>Z probe</b> başlatılır. '+(askHm?'Uç parçaya dokununca o konumda kalır, Z0 onay/ince ayar penceresi açılır; kapanınca <b>height mapping</b> (yükseklik haritası) yapılıp yapılmayacağı sorulur.':'<b>Uç değişti, her ucun boyu farklıdır: Z0 yeniden ölçülmesi önerilir</b> (zorunlu değil). Yükseklik haritası bu aşamada tekrar çıkarılmaz'+(P.useHm&&PHMS[s.side]?' (bu yüzün haritası zaten var ve G-code\'a uygulanıyor).':'.'))+
       RD('none','Probe yapma','Mevcut Z0 aynen kalır. Z probe önerilir: uç boyu farklıysa kesim yanlış derinlikte olur veya uç plakaya çarpar.',false,false)+
-      RD('z','Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(askHm?' → harita sorusu':'')+' → probu sök.',true,false)+
+      RD('z',askHm?'Z probe + yeni yükseklik haritası':'Z probe yap','Bağlantı uyarısı → dokun ve bekle → Z0 onayı (Z+/Z− mm)'+(askHm?' → harita sorusu':'')+' → probu sök.',true,false)+
       (saved?RD('hmsaved','Z probe + kayıtlı harita','Kayıt: '+new Date(saved.t).toLocaleString('tr-TR')+'. Kütüğü yerinden oynatmadıysan haritayı yeniden taramaz.',false,false):''),'Seç ve devam');
     if(!ok)return false;
     var mode=(PW.chk&&PW.chk.pwmode)||'z',useSaved=mode==='hmsaved'&&!!saved;
@@ -125,7 +125,7 @@ async function pcbWizStep(steps,i){
       var prRes=null;
       for(;;){
         M.err=null;M.prb=null;
-        prRes=await zProbe({label:label,skipHmAsk:useSaved||!isoFirst,xyDef:!prev&&PW.i===0});
+        prRes=await zProbe({label:label,skipHmAsk:useSaved||!isoFirst,wantHm:isoFirst&&!useSaved,xyDef:!prev&&PW.i===0});
         if(prRes&&prRes.aborted)return false;
         if(prRes&&prRes.ok)break;
         var again=await pcbAsk('Z probe başarısız',esc(M.err||'Prob temas bulamadı.')+'<br>Klips, kablo ve plakayı kontrol et.','Tekrar dene');
@@ -359,8 +359,8 @@ function drawWizHtml(){
   return '<div><h3>Onaylı iş akışı</h3><div class="note">Hazırlık, uç takma, Z probe / yükseklik haritası, probu sökme ve BAŞLA sırasıyla ilerler; her adım onay ister. Çok uçlu işte uç değişiminde aynı adımlar tekrarlanır.</div><div class="actions" style="margin-top:8px"><button class="btn primary" data-act="drawwiz:start"'+(PW.run?' disabled':'')+'>İş akışını başlat</button><button class="btn" data-act="hold">Duraklat</button><button class="btn" data-act="resume">Sürdür</button><button class="btn danger" data-act="pcbwiz:stop">Durdur</button></div>'+dryBtn()+'<div class="note" style="margin-top:8px">Prob ayarları <b>⚙ Ayarlar → Makine ve prob</b> altında. <button class="btn sm" data-act="pcbquick:probecfg">Aç</button></div></div>';
 }
 function pcbAction(a,arg){
-  if(a==='pcbfile'){$('#pcbZip').click();return true;}
-  if(a==='pcbsample'){if(arg==='clear'){PM=null;PCBG=null;renderPanel();pcbView(true);pcbEmptyHint();}else pcbLoadSample();return true;}
+  if(a==='pcbfile'){pcbPickFile();return true;}
+  if(a==='pcbsample'){if(arg==='clear'){pcbForget();PM=null;PCBG=null;renderPanel();pcbView(true);pcbEmptyHint();}else pcbLoadSample();return true;}
   if(a==='pcbpdfconv'){pdfConvert();return true;}
   if(a==='pcbpdfclose'){PDFS=null;renderPanel();return true;}
   if(a==='pcbwiz'){
@@ -472,7 +472,7 @@ function setMode(m){
   try{localStorage.setItem('talas-lastmode',m);}catch(e){}
   V.pv=false;V.page='draw';V.tabs={};V.tab=pagesFor('draw')[0][0];V.view='path';
   renderPages();render();renderPanel();renderPv();
-  if(m==='pcb'&&!PM&&!window.__noSample)setTimeout(function(){if(!PM&&V.mode==='pcb')pcbLoadSample();},0);
+  if(m==='pcb'&&!PM&&!window.__noSample)setTimeout(function(){if(!PM&&V.mode==='pcb')pcbRestoreOrSample();},0);
   requestAnimationFrame(function(){if(inPcb())pcbView(true);else if(V.auto)fit();render();renderPv();});
 }
 panelBody.addEventListener('input',function(e){

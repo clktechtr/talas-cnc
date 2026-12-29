@@ -88,7 +88,7 @@ function evOpen(keep){
   d.innerHTML='<div class="kbcard evcard"><h4>Bildirimler <small>(makine olayları, bu tarayıcıda saklanır)</small></h4>'+
     '<div class="seg two" style="margin:6px 0"><button data-evf="all" aria-pressed="'+(flt==='all')+'">Hepsi</button><button data-evf="err" aria-pressed="'+(flt==='err')+'">Hata ve uyarılar</button></div>'+
     '<div class="evlist">'+(list.length?list.map(function(e){return '<div class="evr '+e.k+((e.s||e.t)>unreadFrom&&(e.k==='err'||e.k==='warn')?' new':'')+'"><span class="evi">'+(EV_ICO[e.k]||'•')+'</span><div><div class="evm">'+esc(e.m)+'</div><div class="evt">'+evFmt(e.t)+(e.c?' · '+esc(e.c):'')+'</div></div></div>';}).join(''):'<div class="note keep">Henüz kayıt yok.</div>')+'</div>'+
-    '<div class="actions" style="margin-top:10px"><button class="btn sm" data-evcopy>Kopyala</button><button class="btn sm" data-evclr>Temizle</button>'+(window.Notification&&Notification.permission==='default'?'<button class="btn sm" data-evperm title="Sayfa arka plandayken hata olursa tarayıcı bildirimi gösterir">Tarayıcı bildirimi aç</button>':'')+'<button class="btn primary" data-evclose>Kapat</button></div>'+
+    '<div class="actions" style="margin-top:10px"><button class="btn sm" data-evcopy>Kopyala</button>'+(M.bridge?'<button class="btn sm" data-evpc>PC günlüğü</button>':'')+'<button class="btn sm" data-evclr>Temizle</button>'+(window.Notification&&Notification.permission==='default'?'<button class="btn sm" data-evperm title="Sayfa arka plandayken hata olursa tarayıcı bildirimi gösterir">Tarayıcı bildirimi aç</button>':'')+'<button class="btn primary" data-evclose>Kapat</button></div>'+
     '<div class="note keep" style="margin-top:6px">Tarayıcı/PC kapalıysa ya da sayfa donduysa kayıt yazılamaz; bu durumda sayfa yeniden açıldığında "iş sırasında kapandı" kaydı eklenir. Bildirim göndermek için Talaş açık kalmalı.</div></div>';
   d.addEventListener('click',function(e){
     var t=e.target;
@@ -96,8 +96,15 @@ function evOpen(keep){
     var f=t.closest('[data-evf]');if(f){d.dataset.f=f.dataset.evf;evOpen(true);return;}
     if(t.closest('[data-evclr]')){if(confirm('Tüm bildirim kayıtları silinsin mi?')){evSave([]);evBadge();evOpen(true);}return;}
     if(t.closest('[data-evperm]')){try{Notification.requestPermission().then(function(){evOpen(true);});}catch(er){}return;}
+    if(t.closest('[data-evpc]')){
+      fetch('/api/log',{cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
+        var mine=evAll().map(function(e){return evFmt(e.t)+' ['+e.k+'] '+e.m+(e.c?' ('+e.c+')':'');}).join('\n');
+        download('talas-gunluk.txt','--- PC KÖPRÜSÜ '+(j.version||'')+' ---\n'+j.lines.join('\n')+'\n\n--- TELEFON ---\n'+mine+'\n','text/plain');
+      }).catch(function(){toast('PC günlüğü alınamadı.');});return;
+    }
     if(t.closest('[data-evcopy]')){
       var tx=evAll().map(function(e){return evFmt(e.t)+' ['+e.k+'] '+e.m+(e.c?' ('+e.c+')':'');}).join('\n');
+      if(window.TalasApp&&window.TalasApp.copy){window.TalasApp.copy(tx);toast('Kayıtlar kopyalandı.');return;}
       try{navigator.clipboard.writeText(tx).then(function(){toast('Kayıtlar kopyalandı.');},function(){toast('Kopyalanamadı.');});}catch(er){toast('Kopyalanamadı.');}
     }
   });

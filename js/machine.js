@@ -1,7 +1,7 @@
 'use strict';
 
 /* ---------- Makine (Web Serial, GRBL) ---------- */
-var M={port:null,writer:null,reader:null,buf:'',pend:[],pendTxt:[],ackWait:[],set:{},prb:null,busy:false,stopReq:false,hmWork:null,hmDone:0,running:false,paused:false,idx:0,total:0,log:[],state:'Bağlı değil',pos:'—',poll:null,err:null,wpos:null,wco:null,ov:null,fs:null};
+var M={zOk:false,hb:false,hbAt:0,hbRx:0,port:null,writer:null,reader:null,buf:'',pend:[],pendTxt:[],ackWait:[],set:{},prb:null,busy:false,stopReq:false,hmWork:null,hmDone:0,running:false,paused:false,idx:0,total:0,log:[],state:'Bağlı değil',pos:'—',poll:null,err:null,wpos:null,wco:null,ov:null,fs:null};
 function mlogCopy(){var tx=M.log.join('\n');function dl(){download('talas-konsol.txt',tx,'text/plain');}try{navigator.clipboard.writeText(tx).then(function(){toast('Konsol panoya kopyalandı.');},dl);}catch(e){dl();}}
 function mlog(t){M.log.push(t);if(M.log.length>200)M.log.shift();var el=$('#mLog');if(el){el.textContent=M.log.slice(-60).join('\n');el.scrollTop=el.scrollHeight;}}
 function drawMTool(){
@@ -181,8 +181,10 @@ async function mWrite(s){
 var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
 function bridgeMsg(l){
+  if(l.indexOf('[TALAS:HB:')===0){try{var h=JSON.parse(l.slice(10,-1));M.hb=true;M.hbAt=Date.now();M.hbRx=+h.rx||0;}catch(e){}return;}
   if(l.indexOf('[TALAS:JOB:')===0){try{pcStatus(JSON.parse(l.slice(11,-1)));}catch(e){}return;}
   if(l==='[TALAS:SERIAL:down]'){
+    M.zOk=false;
     var was=M.running||M.jobRun;M.pcDown=true;M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});
     M.err='PC\'deki USB bağlantısı koptu'+(was?' (iş sırasında! gönderim durdu)':'')+'. Kablo, Windows güç yönetimi veya Arduino beslemesini kontrol et. Köprü yeniden bağlanmayı dener; Arduino bağlanınca resetlenir, iş sıfırını doğrula.';
     mlog('! PC USB koptu');toast('PC\'deki USB bağlantısı koptu!');if(was)mBeep();mRefresh();mProg();
@@ -192,8 +194,9 @@ function bridgeMsg(l){
 }
 function onLine(l){
   if(typeof wheelAck==='function')wheelAck(l.trim());
-  M.lastRx=Date.now();if(M.silent){M.silent=false;if(/yanıt vermiyor/.test(M.err||'')){M.err=null;}toast('GRBL yeniden yanıt veriyor.');evLog('info','GRBL yeniden yanıt veriyor.');mRefresh();}
   l=l.trim();if(!l)return;
+  if(l.indexOf('[TALAS:HB:')===0){bridgeMsg(l);return;}
+  M.lastRx=Date.now();if(M.silent&&!M.hb)mSilentEnd();
   if(l.indexOf('[TALAS:')===0){bridgeMsg(l);return;}
   if(l[0]==='<'){
     var m=/^<([A-Za-z]+)/.exec(l);if(m)M.state=m[1];
@@ -220,26 +223,68 @@ function onLine(l){
     M.pend.shift();var ptx=M.pendTxt.shift();
     if(l!=='ok'){if(ptx)mlog('# reddedilen komut: '+ptx);var en=+(/error:(\d+)/.exec(l)||[])[1];M.err='GRBL hatası: '+l+(GERR[en]?' — '+GERR[en]:'')+(ptx?' · reddedilen komut: «'+ptx+'»':(M.idx?' (satır '+M.idx+')':''));M.running=false;}
     var w=M.ackWait.splice(0);w.forEach(function(f){f();});
-  }else if(l.indexOf('ALARM')===0){var an=+(/ALARM:(\d+)/.exec(l)||[])[1];M.alarmN=an;M.err=l+(GALM[an]?' — '+GALM[an]:'')+' Kilidi açmak için "Kilidi aç ($X)" kullan'+(an===1||an===3||an>=6?', sonra "Home ($H)" veya sıfırı yeniden ayarla.':'.');M.running=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});}
-  else if(/^Grbl/i.test(l)){M.pend=[];M.pendTxt=[];M.state='Hazır';}
+  }else if(l.indexOf('ALARM')===0){var an=+(/ALARM:(\d+)/.exec(l)||[])[1];M.alarmN=an;M.err=l+(GALM[an]?' — '+GALM[an]:'')+' Kilidi açmak için "Kilidi aç ($X)" kullan'+(an===1||an===3||an>=6?', sonra "Home ($H)" veya sıfırı yeniden ayarla.':'.');M.running=false;M.zOk=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});}
+  else if(/^Grbl/i.test(l)){M.zOk=false;M.pend=[];M.pendTxt=[];M.state='Hazır';}
   mProg();
 }
+function mSilentEnd(){M.silent=false;if(/yanıt ver/.test(M.err||''))M.err=null;toast('Yanıt yeniden geliyor.');evLog('info','Yanıt yeniden geliyor.');mRefresh();}
+function mSilentStart(msg,short){
+  M.silent=true;var jb=M.running||M.jobRun;M.err=msg;mlog('! '+short);toast(short);if(jb)mBeep();mRefresh();mProg();
+}
+/* 400 ms'de bir: '?' gönder, sessizliğin nerede olduğunu ayır (telefon-PC WiFi mi, PC-Arduino mu) */
+function mWatch(){
+  var now=Date.now();
+  if(M.writer)mWrite('?').catch(function(){});
+  /* telefon uygulamayı uyuttuysa (zamanlayıcı gecikmesi) bunu kopma sayma */
+  if(now-(M.tick||now)>2000){M.lastRx=now;if(M.hb)M.hbAt=now;}
+  M.tick=now;
+  if(!M.gotStatus&&!M.hb)return;
+  var homing=M.pendTxt&&/^\$H/i.test(M.pendTxt[0]||'');
+  if(M.bridge&&M.hb){
+    var link=now-M.hbAt;
+    if(link>8000){mLost('PC\'den 8 sn veri gelmedi (WiFi)');return;}
+    var bad=link>3500?'wifi':(M.hbRx>3500&&!homing?'grbl':'');
+    if(bad&&!M.silent){
+      if(bad==='wifi')mSilentStart('Telefon ile PC arasında yanıt yok (WiFi zayıf veya telefon güç tasarrufu). PC\'deki iş sürer.','PC\'den yanıt yok (WiFi)');
+      else mSilentStart('GRBL yanıt vermiyor: sorun PC ile Arduino arasında (USB kablo, motor/mil paraziti, besleme). WiFi bağlantısı sağlam.','GRBL yanıt vermiyor (USB tarafı)');
+    }else if(!bad&&M.silent)mSilentEnd();
+    return;
+  }
+  if(!M.silent&&!homing&&now-M.lastRx>3000){
+    var jb=M.running||M.jobRun;
+    mSilentStart('GRBL 3 sn\'dir yanıt vermiyor'+(jb?' (iş sırasında!)':'')+'. Donmuş olabilir: USB kablosu, besleme, motor/mil parazitini kontrol et. Duraklat çalışmaz; Durdur (reset) GRBL\'yi yeniden başlatır.','GRBL yanıt vermiyor!');
+  }
+}
+/* Köprü bağlantısını kapatıp yeniden kurar. PC'deki işe dokunmaz. */
+async function mReconnect(){
+  if(M.port&&!M.bridge){toast('USB bağlantısında önce bağlantıyı kes.');return;}
+  if(M.port){
+    var old=M.port;M.closing=true;clearInterval(M.poll);
+    try{if(M.writer)M.writer.releaseLock();}catch(e){}
+    M.port=null;M.writer=null;M.running=false;M.pend=[];M.pendTxt=[];M.ackWait.splice(0).forEach(function(f){f();});
+    if(M.pcJob){M.pcJob=false;pcFin();}
+    try{old.close();}catch(e){}
+    M.closing=false;
+  }
+  M.manualOff=false;M.silent=false;M.err=null;toast('Bağlantı yenileniyor…');
+  await mConnect(M.bridge?'bridge':false);
+}
 async function readLoop(){
-  var dec=new TextDecoder();
+  var dec=new TextDecoder(),mine=M.port;
   try{
-    while(M.port&&M.port.readable){
-      M.reader=M.port.readable.getReader();
+    while(M.port===mine&&mine.readable){
+      M.reader=mine.readable.getReader();
       try{
         for(;;){
-          var r=await M.reader.read();if(r.done)break;
+          var r=await M.reader.read();if(r.done||M.port!==mine)break;
           M.buf+=dec.decode(r.value,{stream:true});
           var ix;while((ix=M.buf.search(/\r?\n/))>=0){var line=M.buf.slice(0,ix);M.buf=M.buf.slice(ix).replace(/^\r?\n/,'');onLine(line);}
         }
-      }finally{M.reader.releaseLock();}
+      }finally{try{M.reader.releaseLock();}catch(e){}}
       break;
     }
-  }catch(e){mlog('! okuma hatası: '+e.message);if(M.port&&!M.closing){mLost('okuma hatası: '+e.message);return;}}
-  if(M.port&&!M.closing)mLost('port kapandı');
+  }catch(e){mlog('! okuma hatası: '+e.message);if(M.port===mine&&!M.closing){mLost('okuma hatası: '+e.message);return;}}
+  if(M.port===mine&&!M.closing)mLost('port kapandı');
 }
 var WLOCK=null;
 async function wakeOn(){try{if(navigator.wakeLock&&!WLOCK){WLOCK=await navigator.wakeLock.request('screen');WLOCK.addEventListener('release',function(){WLOCK=null;});}}catch(e){}}
@@ -307,15 +352,8 @@ async function mConnect(wifi,quiet){
     M.writer=M.port.writable.getWriter();M.err=null;M.state='Bağlandı';mlog(M.port.isWifi?'# WiFi ile bağlandı':'# bağlandı ('+baud+' baud)');evLog('info',M.port.isWifi?'WiFi ile bağlandı.':'USB ile bağlandı ('+baud+' baud).');
     readLoop();
     setTimeout(function(){if(M.port&&!M.gotStatus){mlog('# GRBL yanıt vermedi');toast('GRBL yanıt vermiyor. Doğru portu ve baud hızını (115200) seçtiğinden emin ol.');mRefresh();}},3500);
-    M.lastRx=Date.now();M.silent=false;
-    M.poll=setInterval(function(){
-      if(M.writer)mWrite('?').catch(function(){});
-      if(M.gotStatus&&!M.silent&&Date.now()-M.lastRx>3000){
-        M.silent=true;var jb=M.running||M.jobRun;
-        M.err='GRBL 3 sn\'dir yanıt vermiyor'+(jb?' (iş sırasında!)':'')+'. Donmuş olabilir: USB kablosu, besleme, motor/mil parazitini kontrol et. Duraklat çalışmaz; Durdur (reset) GRBL\'yi yeniden başlatır.';
-        mlog('! GRBL yanıt vermiyor (3 sn)');toast('GRBL yanıt vermiyor!');if(jb)mBeep();mRefresh();mProg();
-      }
-    },400);
+    M.lastRx=Date.now();M.silent=false;M.hb=false;M.tick=0;
+    clearInterval(M.poll);M.poll=setInterval(mWatch,400);
     setTimeout(function(){mWrite('\n').catch(function(){});},1200);
     mRefresh();
   }catch(e){
@@ -332,7 +370,7 @@ async function bridgeInit(){
     if(!j||!j.bridge)return;
     var q=new URLSearchParams(location.search).get('dev'),seg=(location.pathname.split('/')[1]||''),dev=q&&j.devices[q]?q:(j.devices[seg]?seg:'cnc');
     if(!j.devices[dev])dev=Object.keys(j.devices)[0];
-    M.bridge={dev:dev,name:j.devices[dev].name,host:j.host};
+    M.bridge={dev:dev,name:j.devices[dev].name,host:j.host,probeJob:!!j.probeJob,version:j.version};
     document.documentElement.dataset.wl='1';if(V.page==='mach')setPage('draw');
     if(typeof renderPanel==='function')renderPanel();mRefresh();
     mConnect('bridge',true);
@@ -364,7 +402,7 @@ function cleanGc(raw){
 /* ---- PC tarafı gönderim (köprü): uzun işleri PC GRBL'ye besler; telefon uyusa/WiFi gitse de sürer ---- */
 function pcFin(){var r=M.pcRes;M.pcRes=null;if(r)r();}
 async function runPc(raw,lines,src){
-  M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];M.pcJob=true;M.pcId=null;M.pcLines=lines;M.pcSrc=src;mProg();
+  M.pcType='';M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];M.pcJob=true;M.pcId=null;M.pcLines=lines;M.pcSrc=src;mProg();
   try{
     var r=await fetch('/api/job/'+M.bridge.dev,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({raw:raw})});
     var j=await r.json();
@@ -380,6 +418,7 @@ function pcStatus(j){
   if(!mine){
     if(term){
       if(localStorage.getItem('talas-jobseen')===j.id)return;
+      if(j.type==='hm'&&j.st==='done'&&typeof hmRecover==='function'){hmRecover(j.id);return;}
       try{localStorage.setItem('talas-jobseen',j.id);}catch(e){}
       var when=j.t1||Date.now();
       if(j.st==='done'){evLog('ok','İş PC\'de tamamlandı ('+j.total+' satır).',null,when);toast('PC\'deki iş tamamlandı.');}
@@ -388,7 +427,7 @@ function pcStatus(j){
       return;
     }
     /* telefon sonradan bağlandı: süren işe katıl */
-    M.pcJob=true;M.pcId=j.id;M.jobRun=true;M.running=true;M.total=j.total;M.t0=j.t0||Date.now();M.err=null;M.tc=null;
+    M.pcJob=true;M.pcId=j.id;M.pcType=j.type||'';M.jobRun=true;M.running=true;M.total=j.total;M.t0=j.t0||Date.now();M.err=null;M.tc=null;
     evLog('info','Telefon yeniden bağlandı: iş PC\'de sürüyor ('+j.acked+'/'+j.total+').');
     fetch('/api/job/'+M.bridge.dev,{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
       if(d&&d.raw){var c=cleanGc(d.raw);M.raw=d.raw;M.src=c.src;M.pcLines=c.lines;M.pcSrc=c.src;}
@@ -417,7 +456,7 @@ async function runLines(lines){
   M.src=src;M.raw=raw;M.t0=Date.now();M.tc=null;
   if(!lines.length)return;
   if(M.bridge&&M.port&&lines.length>=25&&!lines.some(function(l){return /^(\$|G38)/i.test(l);}))return runPc(raw,lines,src);
-  M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];mProg();wakeOn();
+  M.pcType='';M.running=true;M.paused=false;M.idx=0;M.total=lines.length;M.err=null;M.pend=[];M.pendTxt=[];mProg();wakeOn();
   try{
     while(M.idx<lines.length&&M.running){
       if(M.paused){await new Promise(function(r){setTimeout(r,120);});continue;}
@@ -444,7 +483,7 @@ function machAction(a,arg){
   if(a==='connect'){mConnect(M.bridge?'bridge':false);return;}
   if(a==='connectwifi'){mConnect(true);return;}
   if(a==='disconnect'){mDisconnect();return;}
-  if(!M.port){if(['ov','runfrom','tcresume','jog','zero','zeroxy','zeroz','gozero','lift','home','spindle','unlock','run','hold','resume','stop'].indexOf(a)>=0)toast('Önce makineye bağlan.');return;}
+  if(!M.port){if(['ov','runfrom','tcresume','jog','zero','zeroxy','zeroz','gozero','lift','home','gozeroxyz','gohome','spindle','unlock','run','hold','resume','stop'].indexOf(a)>=0)toast('Önce makineye bağlan.');return;}
   if(a==='jog'){
     var p=arg.split(':'),je=$('#jstep'),jf=$('#jfeed'),st=(je?parseFloat(je.value):M.jogStep||10)*U(),f=(jf?parseFloat(jf.value):M.jogFeed||800)*U()||800;
     runLines(['G21','G91','G1 '+p[0]+(+p[1]*st)+' F'+f,'G90']);return;
@@ -456,6 +495,15 @@ function machAction(a,arg){
   if(a==='lift'){runLines(['G21','G90','G0 Z'+fnum(S.set.safeZ)]);return;}
   if(a==='gozero'){runLines(['G21','G90','G54','G0 Z'+fnum(S.set.safeZ),'G0 X0 Y0']);return;}
   if(a==='home'){runLines(['$H']);return;}
+  if(a==='gozeroxyz'){
+    if(!confirm('Uç güvenli Z\'ye kalkıp X0 Y0\'a gidecek, sonra Z0\'a (yüzeye) yavaşça inecek. Devam?'))return;
+    runLines(['G21','G90','G54','G0 Z'+fnum(getSafeZ()),'G0 X0 Y0','G1 Z0 F100']);return;
+  }
+  if(a==='gohome'){
+    if(+(M.set&&M.set['22'])===1){runLines(['$H']);return;}
+    if(!confirm('Home anahtarı kapalı ($22=0). Uç güvenli Z\'ye kalkıp makinenin açılıştaki X/Y konumuna gidecek. Devam?'))return;
+    runLines(['G21','G90','G54','G0 Z'+fnum(getSafeZ()),'G53 G0 X0 Y0']);return;
+  }
   if(a==='unlock'){runLines(['$X']);return;}
   if(a==='run'){
     var gen=curGen();

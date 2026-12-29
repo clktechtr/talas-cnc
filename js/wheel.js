@@ -12,6 +12,7 @@ function wheelBuild(){
     '<div class="wh-note" id="whNote">Daireyi parmakla döndür. Her tık seçili adım kadar hareket ettirir. Saat yönü +.</div>'+
     '<div class="wh-bar"><i id="whBar"></i></div>'+
     '<div class="wh-btns"><button class="btn" data-wh="hold">Duraklat</button><button class="btn" data-wh="resume">Devam</button><button class="btn" data-wh="unlock">Kilidi aç</button></div>'+
+    '<div class="wh-btns"><button class="btn" data-wh="goxy">XY 0\'a git</button><button class="btn" data-wh="goxyz">XYZ 0\'a git</button><button class="btn" data-wh="gohome">Home\'a git</button></div>'+
     '<div class="wh-btns"><button class="btn" data-wh="zxy">XY sıfırla</button><button class="btn" data-wh="zz">Z sıfırla</button><button class="btn" data-wh="lift">Z yukarı</button></div>'+
     '<button class="wh-stop" data-wh="stop">DURDUR</button>';
   document.body.appendChild(w);
@@ -40,7 +41,7 @@ function wheelDrive(){
 function wheelAct(a){
   if(a==='close'){$('#wheel').style.display='none';return;}
   if(a==='fs'){var el=document.documentElement;try{if(document.fullscreenElement)document.exitFullscreen();else el.requestFullscreen();}catch(e){}return;}
-  if(a==='conn'){if(M.port&&M.bridge){mDisconnect().then(function(){M.manualOff=false;mConnect('bridge');});return;}machAction(M.port?'disconnect':'connect','');return;}
+  if(a==='conn'){if(M.bridge){mReconnect();return;}machAction(M.port?'disconnect':'connect','');return;}
   if(a==='connpage'){connOpen();return;}
   if(a.indexOf('ax:')===0){WH.ax=a.slice(3);wheelRefresh();return;}
   if(a.indexOf('st:')===0){WH.step=parseFloat(a.slice(3));wheelRefresh();return;}
@@ -52,6 +53,9 @@ function wheelAct(a){
   else if(a==='zxy')machAction('zeroxy','');
   else if(a==='zz')machAction('zeroz','');
   else if(a==='lift')machAction('lift','');
+  else if(a==='goxy')machAction('gozero','');
+  else if(a==='goxyz')machAction('gozeroxyz','');
+  else if(a==='gohome')machAction('gohome','');
 }
 function wheelRefresh(){
   var w=$('#wheel');if(!w||w.style.display==='none')return;
@@ -61,7 +65,7 @@ function wheelRefresh(){
   w.classList.toggle('bad',!!M.silent||/^Alarm/i.test(M.state||''));
   var led=$('#whLed');if(led){led.className='led'+(M.silent||/^Alarm/i.test(M.state||'')?' bad':(M.port&&M.gotStatus?' on':(M.port?' wait':'')));}
   var ct=$('#whConnTxt');if(ct)ct.textContent=M.port?(M.bridge?'PC köprüsü: '+M.bridge.name:(M.port.isWifi?'WiFi':'USB'))+' bağlı':(M.bridge?'PC köprüsüne bağlanılıyor…':'Bağlı değil');
-  var cb=$('#whConnBtn');if(cb)cb.textContent=M.port?(M.bridge?'Yeniden bağlan':'Bağlantıyı kes'):'Bağlan';
+  var cb=$('#whConnBtn');if(cb)cb.textContent=M.bridge?'⟳ Bağlantıyı yenile':(M.port?'Bağlantıyı kes':'Bağlan');
   [].forEach.call(w.querySelectorAll('#whAx button'),function(b){b.classList.toggle('on',b.dataset.wh==='ax:'+WH.ax);});
   [].forEach.call(w.querySelectorAll('#whStep button'),function(b){b.classList.toggle('on',parseFloat(b.dataset.wh.slice(3))===WH.step);});
   var f=M.running&&M.total?M.idx/M.total:0;$('#whBar').style.width=(f*100)+'%';

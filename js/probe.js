@@ -133,8 +133,8 @@ function askZZeroDialog(P,z1,z2,label){
           '<div class="zpjogs"><button type="button" class="btn" data-zjog="-1">Z− Aşağı</button><button type="button" class="btn" data-zjog="1">Z+ Yukarı</button></div>'+
           '<div class="zpstatus" id="zpStat">İstersen mm cinsinden Z+ / Z− ile hassas ayar yapabilirsin.</div>'+
         '</div>'+
-        wzRD('plate','Plaka kalınlığıyla Z0 ayarla (Z = '+D(P.thick)+' '+ul()+')','Temas noktasında plaka varsa bunu seç.',true,false)+
-        wzRD('direct','Bu konumu doğrudan Z = 0 yap','Plaka kullanmıyorsan veya Z+ / Z− ile yüzeye getirdiysen seç.',false,false)+
+        wzRD('direct','Bu konumu doğrudan Z = 0 yap','Plaka kullanmıyorsan veya Z+ / Z− ile yüzeye getirdiysen.',true,false)+
+        wzRD('plate','Plaka kalınlığıyla Z0 ayarla (Z = '+D(P.thick)+' '+ul()+')','Temas noktasında plaka varsa bunu seç.',false,false)+
       '</div>'+
       '<div class="actions">'+
         '<button type="button" class="btn" data-no="1">Atla (ayarlama)</button>'+
@@ -158,7 +158,7 @@ function askZZeroDialog(P,z1,z2,label){
     }
     async function applyAndClose(){
       if(jogging||M.running)return;
-      var modeEl=d.querySelector('input[name="pwmode"]:checked'),mode=modeEl?modeEl.value:'plate';
+      var modeEl=d.querySelector('input[name="pwmode"]:checked'),mode=modeEl?modeEl.value:'direct';
       var okb=d.querySelector('[data-ok]');if(okb)okb.disabled=true;
       setStat('Z0 ayarlanıyor…','');
       try{
@@ -178,6 +178,7 @@ function askZZeroDialog(P,z1,z2,label){
           if(okb)okb.disabled=false;
           return;
         }
+        M.zOk=true;mRefresh();
         close({action:'set',ok:true,mode:mode,manualJogged:manualJogged});
       }catch(e){
         setStat('Hata: '+(e.message||e),'err');
@@ -253,7 +254,7 @@ async function zProbe(opts){
     }
   }
   if(probePinBusy())return {ok:false};
-  M.busy=true;var P=S.probe,perr=null,z1=null,z2=null,hit1=false,hit2=false,zStart=M.mpos?M.mpos[2]:null,failed=false;
+  M.busy=true;var P=S.probe,perr=null,z1=null,z2=null,hit1=false,hit2=false,touched=0,spread=0,zStart=M.mpos?M.mpos[2]:null,failed=false;
   try{
     await mUnlockIfProbeAlarm();
     M.prb=null;await mIdleWait();
@@ -263,18 +264,23 @@ async function zProbe(opts){
     hit1=!!(M.prb&&M.prb.ok&&!M.err);perr=M.err;z1=hit1?M.prb.z:null;
     if(hit1){
       await pcbWaitIdle();
-      if(await sendCmd('G0 Z1')){
-        M.prb=null;
+      /* yavaş dokunuşları tekrarla: ardışık iki ölçüm tutunca kabul et (tek sapma hata vermesin) */
+      var last=null;
+      for(var t=0;t<5&&!hit2;t++){
+        if(!(await sendCmd('G0 Z'+(t?'0.5':'1')))){perr=M.err;break;}
+        await pcbWaitIdle();M.prb=null;
         await runLines(['G38.2 Z-2 F'+fnum(Math.max(5,P.feed/2))]);
         await prbWait();
-        hit2=!!(M.prb&&M.prb.ok&&!M.err);perr=M.err||perr;z2=hit2?M.prb.z:null;
-      }else perr=M.err;
+        if(!(M.prb&&M.prb.ok&&!M.err)){perr=M.err||perr;break;}
+        var zz=M.prb.z;touched++;
+        if(last!=null){spread=Math.abs(zz-last);if(spread<=0.05){hit2=true;z1=last;z2=zz;}else mlog('# prob farkı '+spread.toFixed(3)+' mm, tekrar ölçülüyor');}
+        last=zz;
+      }
     }
     await pcbWaitIdle();
     await sendCmd('G90');
     if(!hit1){failed=true;await probeRecover(zStart,P.depth);toast((perr||'Prob temas bulamadı.')+' Bağlantıyı, plakayı ve "Azami iniş" değerini (şu an '+D(P.depth)+' '+ul()+') kontrol et.');return {ok:false};}
-    if(!hit2){failed=true;await probeRecover(zStart,P.depth);toast('İkinci (doğrulama) teması alınamadı: '+(perr||'bilinmeyen hata')+'. Probe\'u yeniden çalıştır.');return {ok:false};}
-    if(Math.abs(z2-z1)>0.05){failed=true;await probeRecover(zStart,P.depth);toast('Probe ölçümleri tutarsız (fark '+Math.abs(z2-z1).toFixed(3)+' mm). Klips ve plaka temasını kontrol edip tekrar dene.');return {ok:false};}
+    if(!hit2){failed=true;await probeRecover(zStart,P.depth);toast(touched>1?'Probe ölçümleri tutarsız ('+touched+' dokunuş, son fark '+spread.toFixed(3)+' mm). Klips ve plaka temasını kontrol edip tekrar dene.':'Doğrulama teması alınamadı: '+(perr||'bilinmeyen hata')+'. Probe\'u yeniden çalıştır.');return {ok:false};}
   }catch(e){toast(e.message);return {ok:false};}
   finally{M.busy=false;}
   // Dokunma sonrası yukarı kalkmadan o konumda kal ve Z sıfırlama onay penceresini aç
@@ -291,7 +297,12 @@ async function zProbe(opts){
     /* HM istenmeyen durum (uç değişimi, kayıtlı harita): uç zaten kaldırıldı; probu sökmeyi hatırlat */
     await askProbeRemove(false,Math.max(safeZ,M.wpos?M.wpos[2]:0),label);
   }else{
-    var wantHm=await askHeightMapDialog(label,z0Set,safeZ);
+    var wantHm=false;
+    for(;;){
+      wantHm=await askHeightMapDialog(label,z0Set,safeZ);
+      if(wantHm||!opts.wantHm||PW.abort)break;
+      if(await pcbAsk('Harita yapılmadan devam edilsin mi?','<div class="pwwarn">Yükseklik haritası olmadan kazıma derinliği kart yüzeyine uymayabilir.</div>"İptal" harita sorusuna geri döner.','Haritasız devam'))break;
+    }
     if(wantHm){
       var h0=S.hm;
       for(var tr=0;tr<3&&!mapped&&!M.stopReq;tr++){
@@ -360,8 +371,78 @@ function pcbHmArea(){
   return {x0:x0,y0:y0,w:Math.max(1,x1-x0),h:Math.max(1,y1-y0)};
 }
 function pcbHmSig(){var st=pcbCur(),L=pcbLayout();return JSON.stringify(['v2',PM.r.holes.length,PM.r.outline.length,Math.round(L.W*10),Math.round(L.H*10),Math.round(pcbOx(L,st.def.id)*10),Math.round(L.oy*10),+S.pcb.rot||0,st.def.side]);}
-function pcbHmSave(hm){try{localStorage.setItem('talasHm',JSON.stringify({sig:pcbHmSig(),t:Date.now(),hm:hm}));}catch(e){}}
-function pcbHmLoad(){try{var o=JSON.parse(localStorage.getItem('talasHm')||'null');if(o&&o.sig===pcbHmSig()&&Date.now()-o.t<12*3600e3&&o.hm&&o.hm.z)return o;}catch(e){}return null;}
+function hmSig(){return V.mode==='pcb'&&PM&&pcbCur()?pcbHmSig():'draw';}
+function hmStore(hm,sig,t){try{localStorage.setItem('talasHm',JSON.stringify({sig:sig||hmSig(),t:t||Date.now(),hm:hm}));}catch(e){}}
+function hmStored(){try{var o=JSON.parse(localStorage.getItem('talasHm')||'null');return o&&o.hm&&o.hm.z?o:null;}catch(e){return null;}}
+function pcbHmSave(hm){hmStore(hm,pcbHmSig());}
+function pcbHmLoad(){var o=hmStored();return o&&o.sig===pcbHmSig()&&Date.now()-o.t<12*3600e3?o:null;}
+/* Kayıtlı son haritayı elle uygula (açılışta kendiliğinden uygulanmaz) */
+function hmUseStored(){
+  var o=hmStored();if(!o)return;
+  var pcb=V.mode==='pcb'&&PM&&pcbCur(),match=o.sig===hmSig();
+  if(!match&&!confirm('Bu harita farklı bir kart/yerleşim için alınmış. Yine de kullanılsın mı?'))return;
+  if(pcb){PHMS[pcbCur().def.side]=o.hm;S.pcb.useHm=true;pcbSave();PCBG=null;pcbApply();}
+  else{checkpoint();S.hm=o.hm;S.set.useHm=true;changed(false);}
+  renderPanel();toast('Kayıtlı harita uygulandı.');
+}
+function hmDrop(){try{localStorage.removeItem('talasHm');}catch(e){}PHMS.top=null;PHMS.bottom=null;S.hm=null;S.set.useHm=false;if(V.mode==='pcb'){PCBG=null;pcbApply();}else changed(false);renderPanel();toast('Harita silindi.');}
+/* Ölçümler -> yükseklik (referans: X0 Y0 ya da ilk nokta) */
+function hmFill(hm,meta,prb){
+  var ref=meta.ref&&prb.length?prb[0].z:null,off=meta.ref?1:0,i,n=0;
+  for(i=0;i<meta.pts.length&&i+off<prb.length;i++){
+    var p=prb[i+off];if(!p.ok)continue;
+    if(ref==null)ref=p.z;
+    hm.z[meta.pts[i]]=+(p.z-ref).toFixed(4);n++;
+  }
+  return n;
+}
+async function jobGet(lite){
+  var r=await fetch('/api/job/'+M.bridge.dev+(lite?'?lite=1':''),{cache:'no-store'});
+  return r.json();
+}
+/* Uygulama kapalıyken PC'de biten harita: al ve sakla */
+async function hmRecover(id){
+  try{
+    var d=await jobGet(true);if(!d.job||d.job.id!==id||!d.meta)return;
+    var m=d.meta,hm={nx:m.hm.nx,ny:m.hm.ny,x0:m.hm.x0,y0:m.hm.y0,dx:m.hm.dx,dy:m.hm.dy,z:new Array(m.hm.nx*m.hm.ny).fill(null)};
+    if(hmFill(hm,m,d.prb||[])<m.pts.length)return;
+    hmStore(hm,m.sig,d.job.t1);localStorage.setItem('talas-jobseen',id);
+    evLog('ok','PC\'de tamamlanan yükseklik haritası alındı.',null,d.job.t1);toast('PC\'deki yükseklik haritası alındı: Yazdır ekranından "Kullan".');
+  }catch(e){}
+}
+/* Haritalamayı tümüyle PC'ye yaptır: telefon kopsa da sürer, sonuçlar PC'den okunur */
+async function probeMapPc(hm,C,safeZ,needRef){
+  var nx=hm.nx,ny=hm.ny,clear=fnum(C.clear),probe='G38.2 Z-'+fnum(C.depth)+' F'+fnum(C.feed);
+  var lines=['G21','G90','G54','G0 Z'+fnum(safeZ)],pts=[];
+  if(needRef)lines.push('G0 Z'+clear,'G0 X0 Y0',probe,'G0 Z'+clear);
+  for(var j=0;j<ny;j++)for(var ii=0;ii<nx;ii++){
+    var i=(j%2===0)?ii:nx-1-ii;pts.push(j*nx+i);
+    lines.push('G0 Z'+clear,'G0 X'+fnum(hm.x0+i*hm.dx)+' Y'+fnum(hm.y0+j*hm.dy),probe,'G0 Z'+clear);
+  }
+  lines.push('G0 Z'+fnum(safeZ),'G0 X0 Y0');
+  var meta={type:'hm',ref:needRef,pts:pts,sig:hmSig(),hm:{nx:nx,ny:ny,x0:hm.x0,y0:hm.y0,dx:hm.dx,dy:hm.dy}};
+  var r=await fetch('/api/job/'+M.bridge.dev,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({raw:lines,meta:meta})});
+  var a=await r.json();if(!r.ok)throw new Error(a.err||'PC işi kabul etmedi');
+  var c=cleanGc(lines);M.raw=lines;M.src=c.src;M.tc=null;M.err=null;M.t0=Date.now();M.total=c.lines.length;M.idx=0;M.pend=[];M.pendTxt=[];
+  M.pcId=a.id;M.pcType='hm';M.pcJob=true;M.running=true;M.paused=false;
+  var d=null;
+  for(;;){
+    await pcbSleep(700);
+    try{d=await jobGet(true);}catch(e){if(M.stopReq)break;continue;}
+    if(!d.job||d.job.id!==a.id)throw new Error('PC\'deki harita işi bulunamadı (köprü yeniden başlamış olabilir).');
+    M.hmDone=hmFill(hm,meta,d.prb||[]);updateHmProg();
+    if(d.job.st!=='run')break;
+  }
+  try{localStorage.setItem('talas-jobseen',a.id);}catch(e){}
+  M.pcJob=false;M.running=false;M.paused=false;M.pend=[];M.pendTxt=[];
+  if(M.stopReq)return false;
+  if(d.job.st!=='done'||M.hmDone<pts.length)throw new Error('Harita tamamlanamadı: '+(d.job.msg||d.job.st));
+  /* bağlantı kopuksa sonraki adımlar için geri gelmesini bekle */
+  if(!M.port)toast('Harita PC\'de tamamlandı. Bağlantı bekleniyor…');
+  while(!M.port&&!M.stopReq)await pcbSleep(500);
+  M.err=null;
+  return true;
+}
 async function probeMap(opts){
   opts=opts||{};
   probeFix();M.hmWhy='';
@@ -374,9 +455,11 @@ async function probeMap(opts){
   var tot=nx*ny;
   var hm={nx:nx,ny:ny,x0:ax,y0:ay,dx:aw/(nx-1),dy:ah/(ny-1),z:new Array(tot).fill(NaN)},ref=null;
   M.hmWork=hm;M.busy=true;M.stopReq=false;M.hmDone=0;updateHmProg();
-  var ok=false;
+  var ok=false,pc=!!(M.bridge&&M.bridge.probeJob);
   try{
     await mIdleWait();
+    if(pc)ok=await probeMapPc(hm,C,safeZ,ax>0.01||ay>0.01);
+    else{
     await runLines(['G21','G90','G0 Z'+fnum(safeZ)]);
     if(M.err)throw new Error(M.err);
     if(ax>0.01||ay>0.01){
@@ -399,17 +482,18 @@ async function probeMap(opts){
       }
     }
     ok=!M.stopReq;
-    if(ok){checkpoint();S.hm=hm;S.set.useHm=true;changed(false);
+    }
+    if(ok){hmStore(hm);checkpoint();S.hm=hm;S.set.useHm=true;changed(false);
       if(V.mode==='pcb'){S.pcb.useHm=true;pcbSave();}
       var wr=hmCheck(hm);if(wr)setTimeout(function(){toast(wr);},2800);toast('Yükseklik haritası hazır ('+tot+' nokta). G-code\'a uygulanıyor.');}
     else toast('Tarama durduruldu.');
     M.err=null;
-    // Önce güvenli Z yüksekliğine çık, sonra X0 Y0 sıfır noktasına dön
-    await runLines(['G90','G0 Z'+fnum(safeZ),'G0 X0 Y0']);
+    // Önce güvenli Z yüksekliğine çık, sonra X0 Y0 sıfır noktasına dön (PC işinde bu adım işin içinde)
+    if(!pc||!ok){await runLines(['G90','G0 Z'+fnum(safeZ),'G0 X0 Y0']);}
     await pcbWaitIdle();
   }catch(e){
     toast(e.message);M.hmWhy=e.message;
-    M.busy=false;
+    M.busy=false;if(pc){M.pcJob=false;M.running=false;}
     await probeRecoverHm(safeZ);
   }
   finally{M.busy=false;M.hmWork=null;afterProbeUI();}
