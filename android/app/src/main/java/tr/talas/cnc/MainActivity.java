@@ -7,6 +7,11 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.ProgressDialog;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -139,6 +144,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
         }
+        registerInstallReceiver();
         load();
         checkUpdate(false);
     }
@@ -168,10 +174,8 @@ public class MainActivity extends Activity {
                 if (next > now) {
                     new AlertDialog.Builder(this)
                             .setTitle("Yeni sürüm var")
-                            .setMessage("Sürüm " + next + " (sende " + now + "). İndirilen dosyaya dokunup \"Güncelle\" de. Kayıtların silinmez.")
-                            .setPositiveButton("İndir", (d, w) -> {
-                                try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))); } catch (Exception ignored) { }
-                            })
+                            .setMessage("Sürüm " + next + " (sende " + now + "). Uygulama içinden indirilip üstüne kurulur; kayıtların silinmez. Makinede telefondan süren bir adım (Z probe gibi) varsa bitmesini bekle.")
+                            .setPositiveButton("Güncelle", (d, w) -> startUpdate())
                             .setNegativeButton("Sonra", null)
                             .show();
                 } else if (manual) {
@@ -179,6 +183,101 @@ public class MainActivity extends Activity {
                 }
             });
         }).start();
+    }
+
+    /* ---- uygulama içinden güncelleme: indir, PackageInstaller ile üstüne kur ---- */
+    private static final String ACTION_INSTALL = "tr.talas.cnc.INSTALL_STATUS";
+    private boolean updateWaiting = false, updating = false;
+    private BroadcastReceiver installRx;
+
+    private void startUpdate() {
+        if (updating) return;
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            // Bir kerelik izin: ayar ekranından dönünce güncelleme kendiliğinden sürer
+            updateWaiting = true;
+            toast("\"Bu kaynaktan izin ver\" seçeneğini aç, sonra geri dön");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                updateWaiting = false;
+                openApkInBrowser();
+            }
+            return;
+        }
+        updating = true;
+        final ProgressDialog pd = new ProgressDialog(this);
+        pd.setTitle("Güncelleme indiriliyor");
+        pd.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+        pd.setMax(100);
+        pd.setCancelable(false);
+        pd.show();
+        new Thread(() -> {
+            PackageInstaller.Session session = null;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(APK_URL).openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(20000);
+                if (c.getResponseCode() != 200) throw new Exception("sunucu " + c.getResponseCode());
+                int total = c.getContentLength();
+                PackageInstaller pi = getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                p.setAppPackageName(getPackageName());
+                // Android 12+: ilk seferden sonra onay sorulmadan kurulabilir (bazı telefonlar yine sorar)
+                if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                int id = pi.createSession(p);
+                session = pi.openSession(id);
+                try (InputStream in = c.getInputStream(); OutputStream out = session.openWrite("talas.apk", 0, total > 0 ? total : -1)) {
+                    byte[] b = new byte[65536];
+                    int n, done = 0, last = -1;
+                    while ((n = in.read(b)) > 0) {
+                        out.write(b, 0, n);
+                        done += n;
+                        final int pct = total > 0 ? (int) (done * 100L / total) : 0;
+                        if (pct != last) { last = pct; runOnUiThread(() -> pd.setProgress(pct)); }
+                    }
+                    if (total > 0 && done != total) throw new Exception("indirme yarım kaldı");
+                    session.fsync(out);
+                }
+                Intent i = new Intent(ACTION_INSTALL).setPackage(getPackageName());
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                PendingIntent done = PendingIntent.getBroadcast(this, id, i, flags);
+                runOnUiThread(() -> { pd.dismiss(); toast("Kuruluyor. Uygulama kapanırsa tekrar aç."); });
+                session.commit(done.getIntentSender());
+                session.close();
+            } catch (Exception e) {
+                if (session != null) try { session.abandon(); } catch (Exception ignored) { }
+                final String msg = e.getMessage();
+                runOnUiThread(() -> { pd.dismiss(); toast("Güncelleme yapılamadı: " + msg); });
+            }
+            updating = false;
+        }).start();
+    }
+
+    private void openApkInBrowser() {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK_URL))); } catch (Exception ignored) { }
+    }
+
+    private void registerInstallReceiver() {
+        installRx = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context ctx, Intent in) {
+                int st = in.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent ask = in.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (ask != null) try { startActivity(ask); } catch (Exception e) { openApkInBrowser(); }
+                } else if (st != PackageInstaller.STATUS_SUCCESS && st != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    toast("Kurulamadı: " + in.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                }
+            }
+        };
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installRx, new IntentFilter(ACTION_INSTALL), Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installRx, new IntentFilter(ACTION_INSTALL));
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (installRx != null) try { unregisterReceiver(installRx); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     private void toast(String s) {
@@ -304,6 +403,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        if (updateWaiting) {
+            updateWaiting = false;
+            if (Build.VERSION.SDK_INT < 26 || getPackageManager().canRequestPackageInstalls()) startUpdate();
+        }
         web.evaluateJavascript("window.__bg=false", null);
         // WiFi güç tasarrufu köprü bağlantısını geciktirmesin
         try {
