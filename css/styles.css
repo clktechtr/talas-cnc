@@ -476,7 +476,7 @@ html[data-hints="off"] #panelBody .note:not(.keep):not([id]),html[data-hints="of
 .wh-dial i{position:absolute;left:50%;top:6px;width:10px;height:26px;margin-left:-5px;border-radius:5px;background:var(--accent)}
 .wh-note{font-size:12px;color:var(--muted);text-align:center}
 .wh-bar{height:6px;border-radius:3px;background:var(--line)}.wh-bar i{display:block;height:100%;width:0;border-radius:3px;background:var(--accent)}
-.wh-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.wh-btns .btn{min-height:46px;justify-content:center}
+.wh-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.wh-btns .btn{min-height:46px;justify-content:center}.wh-btns.wh-two{grid-template-columns:repeat(2,1fr)}#wheel .wh-btns .wh-unlock{grid-column:1/-1}.wh-btns .wh-unlock{background:var(--warn);border-color:var(--warn);color:var(--bg);font-weight:700}
 .wh-stop{min-height:64px;border-radius:14px;border:0;background:var(--danger);color:#fff;font-size:22px;font-weight:700;letter-spacing:.08em}
 
 #bEv{position:relative;margin-right:6px;padding:4px 8px}

@@ -11,9 +11,9 @@ function wheelBuild(){
     '<div class="wh-dialw"><div class="wh-dial" id="whDial"><i></i></div></div>'+
     '<div class="wh-note" id="whNote">Daireyi parmakla döndür. Her tık seçili adım kadar hareket ettirir. Saat yönü +.</div>'+
     '<div class="wh-bar"><i id="whBar"></i></div>'+
-    '<div class="wh-btns"><button class="btn" data-wh="hold">Duraklat</button><button class="btn" data-wh="resume">Devam</button><button class="btn" data-wh="unlock">Kilidi aç</button></div>'+
+    '<div class="wh-btns"><button class="btn wh-unlock" data-wh="unlock">Kilidi aç</button></div>'+
     '<div class="wh-btns"><button class="btn" data-wh="goxy">XY 0\'a git</button><button class="btn" data-wh="goxyz">XYZ 0\'a git</button><button class="btn" data-wh="gohome">Home\'a git</button></div>'+
-    '<div class="wh-btns"><button class="btn" data-wh="zxy">XY sıfırla</button><button class="btn" data-wh="zz">Z sıfırla</button><button class="btn" data-wh="lift">Z yukarı</button></div>'+
+    '<div class="wh-btns wh-two"><button class="btn" data-wh="zxy">XY sıfırla</button><button class="btn" data-wh="zz">Z sıfırla</button></div>'+
     '<button class="wh-stop" data-wh="stop">DURDUR</button>';
   document.body.appendChild(w);
   w.addEventListener('click',function(e){var b=e.target.closest('[data-wh]');if(!b)return;wheelAct(b.dataset.wh);});
@@ -29,7 +29,7 @@ function wheelDrive(){
   var det=12,n=Math.trunc(WH.acc/det);if(!n)return;
   WH.acc-=n*det;
   if(!M.port||!M.writer){toast('Önce makineye bağlan.');return;}
-  if(M.running||M.jobRun){$('#whNote').textContent='İş sürerken çark kapalı. Duraklat ile durdurup sonra kullan.';return;}
+  if(M.running||M.jobRun){$('#whNote').textContent='İş sürerken çark kapalı. İş bitince veya DURDUR sonrası kullan.';return;}
   var dir=n>0?1:-1,cnt=Math.min(Math.abs(n),3),i;
   var st=WH.step;if(WH.ax==='Z'&&dir<0)st=Math.min(st,1);
   for(i=0;i<cnt;i++){
@@ -46,13 +46,10 @@ function wheelAct(a){
   if(a.indexOf('ax:')===0){WH.ax=a.slice(3);wheelRefresh();return;}
   if(a.indexOf('st:')===0){WH.step=parseFloat(a.slice(3));wheelRefresh();return;}
   if(!M.port){toast('Önce makineye bağlan.');return;}
-  if(a==='hold')machAction('hold','');
-  else if(a==='resume')machAction('resume','');
-  else if(a==='stop')machAction('stop','');
+  if(a==='stop')machAction('stop','');
   else if(a==='unlock')machAction('unlock','');
   else if(a==='zxy')machAction('zeroxy','');
   else if(a==='zz')machAction('zeroz','');
-  else if(a==='lift')machAction('lift','');
   else if(a==='goxy')machAction('gozero','');
   else if(a==='goxyz')machAction('gozeroxyz','');
   else if(a==='gohome')machAction('gohome','');

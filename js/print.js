@@ -94,7 +94,7 @@ function prtBuild(){
     '<code class="pr-code" id="prCode">—</code>'+
     '<div class="pr-ov"><span>İlerleme</span><button class="btn sm" data-pr="ov:f:-10">−10</button><button class="btn sm" data-pr="ov:f:0">100%</button><button class="btn sm" data-pr="ov:f:10">+10</button><b id="prOv">%100</b></div>'+
     '<button class="btn primary pr-go" data-pr="start" id="prGo">▶ Yazdırmayı başlat</button>'+
-    '<div class="wh-btns"><button class="btn" data-pr="hold">Duraklat</button><button class="btn" data-pr="resume">Devam</button><button class="btn" data-pr="unlock">Kilidi aç</button></div>'+
+    '<div class="wh-btns"><button class="btn" data-pr="hold">Duraklat</button><button class="btn" data-pr="resume">Devam</button><button class="btn wh-unlock" data-pr="unlock">Kilidi aç</button></div>'+
     '<button class="btn" data-pr="reconnect" id="prRe" hidden>⟳ Bağlantıyı yenile</button>'+
     '<button class="wh-stop" data-pr="stop">DURDUR</button>';
   document.body.appendChild(w);
