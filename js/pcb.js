@@ -1051,28 +1051,56 @@ panelBody.addEventListener('change',function(e){
   pcbTouch(true);
 });
 /* APK: telefondaki bütün zip'leri listele (WhatsApp klasörü dahil) */
+var ZIPC=null; /* son liste: pencere beklemeden açılsın */
+function pcbZipRender(){
+  var d=document.querySelector('.zipdlg');if(!d)return;
+  var r=ZIPC,list=d.querySelector('.evlist');
+  if(!r){list.innerHTML='<div class="note keep">Zip dosyaları aranıyor…</div>';return;}
+  list.innerHTML=r.need?'<div class="note keep">Tüm zip dosyalarını (WhatsApp dahil) listelemek için "Tüm dosyalara erişim" izni gerekli. İzni açıp geri dön, sonra "Yenile".</div><button class="btn primary" data-zp="perm">İzin ver</button>'
+    :(r.files.length?r.files.map(function(f,i){return '<button class="btn ziprow" data-zi="'+i+'"><b>'+esc(f.name)+'</b><small>'+new Date(f.time).toLocaleDateString('tr-TR')+' · '+Math.max(1,Math.round(f.size/1024))+' KB · '+esc(f.dir||'/')+'</small></button>';}).join(''):'<div class="note keep">Zip dosyası bulunamadı.</div>')+(r.more?'<div class="note keep">Diğer klasörler taranıyor…</div>':'');
+}
+window.pcbZipList=function(json){
+  try{var r=JSON.parse(json);}catch(e){return;}
+  /* çöp kutusu ve gizli dosyalar listelenmez */
+  if(r.files)r.files=r.files.filter(function(f){return f.name.charAt(0)!=='.';});
+  ZIPC=r;pcbZipRender();
+};
+function pcbZipScan(){
+  var app=window.TalasApp;
+  if(app.listZipsAsync){app.listZipsAsync();return;}
+  /* eski APK: arama sayfayı kilitler, önce "aranıyor" yazısı çizilsin */
+  setTimeout(function(){var s='{"files":[]}';try{s=app.listZips();}catch(e){}window.pcbZipList(s);},60);
+}
+function pcbZipPick(f,row){
+  row.querySelector('small').textContent='Açılıyor…';
+  setTimeout(function(){
+    try{
+      var data=window.TalasApp.readZip(f.path);
+      if(!data){toast('Dosya okunamadı: '+f.name);pcbZipRender();return;}
+      var bin=atob(data),u=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      var d=document.querySelector('.zipdlg');if(d)d.remove();
+      pcbLoadFiles([new File([u],f.name,{type:'application/zip'})]);
+    }catch(e){toast('Dosya açılamadı: '+(e.message||e));pcbZipRender();}
+  },60);
+}
 function pcbPickFile(){
   var app=window.TalasApp;
   if(!app||!app.listZips){$('#pcbZip').click();return;}
-  var old=document.querySelector('.zipdlg');if(old)old.remove();
-  var r={files:[]};try{r=JSON.parse(app.listZips());}catch(e){}
+  if(document.querySelector('.zipdlg'))return;
   var d=document.createElement('div');d.className='evdlg zipdlg';d.setAttribute('role','dialog');
-  var body=r.need?'<div class="note keep">Tüm zip dosyalarını (WhatsApp dahil) listelemek için "Tüm dosyalara erişim" izni gerekli. İzni açıp geri dön, sonra "Yenile".</div><button class="btn primary" data-zp="perm">İzin ver</button>'
-    :(r.files.length?r.files.map(function(f,i){return '<button class="btn ziprow" data-zi="'+i+'"><b>'+esc(f.name)+'</b><small>'+new Date(f.time).toLocaleDateString('tr-TR')+' · '+Math.max(1,Math.round(f.size/1024))+' KB · '+esc(f.dir||'/')+'</small></button>';}).join(''):'<div class="note keep">Zip dosyası bulunamadı.</div>');
-  d.innerHTML='<div class="kbcard evcard"><h4>Gerber zip seç</h4><div class="evlist">'+body+'</div><div class="actions" style="margin-top:10px"><button class="btn sm" data-zp="re">Yenile</button><button class="btn sm" data-zp="other">Başka dosya…</button><button class="btn primary" data-zp="close">Kapat</button></div></div>';
+  d.innerHTML='<div class="kbcard evcard"><h4>Gerber zip seç</h4><div class="evlist"></div><div class="actions" style="margin-top:10px"><button class="btn sm" data-zp="re">Yenile</button><button class="btn sm" data-zp="other">Başka dosya…</button><button class="btn primary" data-zp="close">Kapat</button></div></div>';
   d.addEventListener('click',function(e){
     var t=e.target;
     if(t===d||t.closest('[data-zp="close"]')){d.remove();return;}
     if(t.closest('[data-zp="perm"]')){app.askFiles();return;}
-    if(t.closest('[data-zp="re"]')){d.remove();pcbPickFile();return;}
+    if(t.closest('[data-zp="re"]')){ZIPC=null;pcbZipRender();pcbZipScan();return;}
     if(t.closest('[data-zp="other"]')){d.remove();$('#pcbZip').click();return;}
-    var b=t.closest('[data-zi]');if(!b)return;
-    var f=r.files[+b.dataset.zi],data=app.readZip(f.path);
-    if(!data){toast('Dosya okunamadı.');return;}
-    var bin=atob(data),u=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-    d.remove();pcbLoadFiles([new File([u],f.name,{type:'application/zip'})]);
+    var b=t.closest('[data-zi]');if(!b||!ZIPC)return;
+    pcbZipPick(ZIPC.files[+b.dataset.zi],b);
   });
   document.body.appendChild(d);
+  if(ZIPC&&ZIPC.need)ZIPC=null;
+  pcbZipRender();pcbZipScan();
 }
 /* ================= PDF'den PCB (raster izleme) ================= */
 var PDFS=null,PDFV='3.11.174',PDFCDN='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+PDFV+'/';

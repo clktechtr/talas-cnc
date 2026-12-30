@@ -456,9 +456,10 @@ public class MainActivity extends Activity {
         if (l == null || depth > 9 || out.size() > 2000) return;
         for (File f : l) {
             String n = f.getName().toLowerCase(java.util.Locale.ROOT);
+            if (n.startsWith(".")) continue; // çöp kutusu (.trashed-…) ve gizli dosyalar
             if (f.isDirectory()) {
                 // Android/media (WhatsApp) taranır; Android/data ve obb okunamaz
-                if (n.startsWith(".") || (dir.getName().equals("Android") && (n.equals("data") || n.equals("obb")))) continue;
+                if ((dir.getName().equals("Android") && (n.equals("data") || n.equals("obb")))) continue;
                 findZips(f, depth + 1, out);
             } else if (n.endsWith(".zip")) out.add(f);
         }
@@ -496,22 +497,60 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
 
-        /** Telefondaki tüm zip dosyaları (yeniden eskiye). İzin yoksa {"need":true}. */
+        /** Telefondaki zip dosyaları (yeniden eskiye). İzin yoksa {"need":true}. Eski sayfa sürümü için. */
         @JavascriptInterface
         public String listZips() {
+            if (!canReadAll()) return "{\"need\":true}";
+            java.util.List<File> l = indexedZips();
+            if (l.isEmpty()) findZips(Environment.getExternalStorageDirectory(), 0, l);
+            return zipJson(l, false);
+        }
+
+        /** Sayfayı kilitlemeden arar: önce Android dizininden (anında), sonra klasörleri tarayıp tamamlar. */
+        @JavascriptInterface
+        public void listZipsAsync() {
+            new Thread(() -> {
+                if (!canReadAll()) { sendZips("{\"need\":true}"); return; }
+                java.util.List<File> quick = indexedZips();
+                if (!quick.isEmpty()) sendZips(zipJson(quick, true));
+                java.util.List<File> all = new java.util.ArrayList<>();
+                findZips(Environment.getExternalStorageDirectory(), 0, all);
+                java.util.Set<String> seen = new java.util.HashSet<>();
+                for (File f : all) seen.add(f.getAbsolutePath());
+                for (File f : quick) if (seen.add(f.getAbsolutePath())) all.add(f);
+                sendZips(zipJson(all, false));
+            }).start();
+        }
+
+        private void sendZips(final String json) {
+            runOnUiThread(() -> web.evaluateJavascript("window.pcbZipList&&window.pcbZipList(" + JSONObject.quote(json) + ")", null));
+        }
+
+        private java.util.List<File> indexedZips() {
+            java.util.List<File> l = new java.util.ArrayList<>();
+            try (android.database.Cursor c = getContentResolver().query(MediaStore.Files.getContentUri("external"),
+                    new String[]{MediaStore.MediaColumns.DATA}, MediaStore.MediaColumns.DATA + " LIKE ?", new String[]{"%.zip"}, null)) {
+                while (c != null && c.moveToNext()) {
+                    String p = c.getString(0);
+                    if (p == null || p.contains("/.")) continue;
+                    File f = new File(p);
+                    if (f.isFile()) l.add(f);
+                }
+            } catch (Exception ignored) { }
+            return l;
+        }
+
+        private String zipJson(java.util.List<File> l, boolean more) {
             try {
-                if (!canReadAll()) return "{\"need\":true}";
-                java.util.List<File> l = new java.util.ArrayList<>();
-                File root = Environment.getExternalStorageDirectory();
-                findZips(root, 0, l);
+                String root = Environment.getExternalStorageDirectory().getAbsolutePath();
                 java.util.Collections.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
                 JSONArray arr = new JSONArray();
                 for (int i = 0; i < l.size() && i < 200; i++) {
                     File f = l.get(i);
                     arr.put(new JSONObject().put("path", f.getAbsolutePath()).put("name", f.getName())
-                            .put("dir", f.getParent().replace(root.getAbsolutePath(), "")).put("size", f.length()).put("time", f.lastModified()));
+                            .put("dir", f.getParent().replace(root, "")).put("size", f.length()).put("time", f.lastModified()));
                 }
-                return new JSONObject().put("files", arr).toString();
+                return new JSONObject().put("files", arr).put("more", more).toString();
             } catch (Exception e) {
                 return "{\"files\":[]}";
             }

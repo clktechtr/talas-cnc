@@ -29,16 +29,35 @@ function mPre(){
   var all=R.every(function(r){return r[0];});
   el.innerHTML=R.map(function(r){return '<div class="chk" style="cursor:default"><b style="color:var(--'+(r[0]?'ok':'danger')+')">'+(r[0]?'✓':'✕')+'</b><span><b>'+r[1]+'</b> · '+r[2]+'</span></div>';}).join('')+(all?'<div class="note">Hazır. "Kazıma iş akışı" sekmesinden başlat; her adım onayla ilerler.</div>':'');
 }
+/* İki ayrı bağlantı: telefon↔PC (köprü) ve PC↔GRBL (Arduino) */
+function linkState(){
+  var tr={Idle:'hazır',Run:'çalışıyor',Hold:'beklemede',Jog:'hareket',Home:'home',Door:'kapak açık',Check:'kontrol modu',Sleep:'uyku',Alarm:'ALARM'};
+  var w=(M.state||'').split(':')[0],st=[tr[w]||'bağlı',w==='Alarm'?'bad':'on'];
+  var br=!!M.bridge,port=!!M.port,stale=br&&port&&M.hb&&Date.now()-M.hbAt>3500,pc,g;
+  if(br)pc=!port?['bağlanıyor…','wait']:stale?['yanıt yok','bad']:['bağlı','on'];
+  else pc=port?['kullanılmıyor','off']:['bağlı değil','off'];
+  if(br&&(!port||stale))g=['bilinmiyor','off'];
+  else if(!port)g=['bağlı değil','off'];
+  else if(br&&(M.pcDown||(M.hb&&M.hbOpen===false)))g=['USB yok','bad'];
+  else if(br&&M.hb?M.hbRx>3500:M.silent)g=['yanıt yok','bad'];
+  else if(!M.gotStatus)g=['bekleniyor…','wait'];
+  else g=st;
+  return {pc:pc,grbl:g};
+}
+function linkPaint(){
+  var l=linkState(),dot=function(c){return '<i class="led'+(c==='off'?'':' '+c)+'"></i>';};
+  [].forEach.call(document.querySelectorAll('.mlinks'),function(el){
+    el.innerHTML='<span>'+dot(l.pc[1])+'PC köprüsü: <b>'+l.pc[0]+'</b></span><span>'+dot(l.grbl[1])+'GRBL: <b>'+l.grbl[0]+'</b></span>';
+  });
+  var c=$('#mChip');if(!c)return;
+  c.innerHTML='<em>'+dot(l.pc[1])+'PC</em><em>'+dot(l.grbl[1])+'GRBL</em>';
+  c.className='mchip two'+(l.pc[1]==='bad'||l.grbl[1]==='bad'?' alarm':'');
+  c.title='PC köprüsü: '+l.pc[0]+' · GRBL: '+l.grbl[0];
+}
 function mChip(){
   if(typeof connRender==='function')connRender();
-  var c=$('#mChip');if(!c)return;
-  var s=M.state||'',on=!!M.port,al=/^Alarm/i.test(s),w=s.split(':')[0];
-  var tr={Idle:'Hazır',Run:'Çalışıyor',Hold:'Beklemede',Jog:'Hareket',Home:'Home',Door:'Kapak açık',Check:'Kontrol modu',Sleep:'Uyku',Alarm:'ALARM'};
-  c.className='mchip'+(on?(al?' alarm':' on'):'');
-  c.querySelector('span').textContent=on?(M.silent?'Yanıt yok':(tr[w]||s||'Bağlı')):'Bağlı değil';
-  if(on&&M.silent)c.className='mchip alarm';
-  var cb=$('#mConnBtn');if(cb)cb.textContent=on?'Bağlantı':'Bağlan';
-  c.title=on?'Makine: '+(s||'bağlı'):'Makine bağlı değil: Bağlantı sekmesini aç';
+  var cb=$('#mConnBtn');if(cb)cb.textContent=M.port?'Bağlantı':'Bağlan';
+  linkPaint();
 }
 function themeApply(th){document.documentElement.dataset.theme=th;try{localStorage.setItem('talas-theme',th);}catch(e){}render();renderPv();}
 /* ---------- Makine klavye kısayolları (özelleştirilebilir, tarayıcıda saklanır) ---------- */
@@ -181,7 +200,7 @@ async function mWrite(s){
 var GERR={1:'G-code harfi eksik veya geçersiz.',2:'Sayı değeri okunamadı.',3:'$ komutu tanınmıyor.',4:'Negatif değer geçersiz.',5:'Home (referans) devre dışı. $22=1 yap.',6:'Adım süresi çok kısa (min 3 µs).',7:'EEPROM okunamadı.',8:'Bu komut sadece boşta çalışır. İş bitince veya Duraklat sonrası dene.',9:'Kilitli (alarm). Kilidi aç ($X) veya home yap.',10:'Soft limit için home gerekir.',11:'Satır çok uzun.',14:'Satır çok uzun (kayıt).',15:'Jog hedefi makine sınırını aşıyor.',16:'Jog komutu geçersiz.',17:'Lazer modu PWM gerektirir.',20:'Desteklenmeyen G-code komutu.',21:'Aynı grupta çakışan G-code komutları.',22:'İlerleme hızı (F) tanımlı değil.',23:'Komut tam sayı değer bekliyor.',24:'Aynı eksen kelimesini kullanan iki komut.',25:'Aynı G-code kelimesi tekrarlanmış.',26:'Eksen kelimesi eksik.',27:'Satır numarası geçersiz.',28:'Gerekli değer (P/L/F) eksik.',29:'G59.x desteklenmiyor.',30:'G53 sadece G0/G1 ile kullanılır.',31:'Eksen kelimesi bu modda kullanılamaz.',32:'G2/G3 yay için en az bir eksen kelimesi gerekir.',33:'Hedef geçersiz.',34:'Yay yarıçapı hatalı.',35:'G2/G3 yay için I/J/K eksik.',36:'Kullanılmayan kelime var.',37:'Takım boyu ofseti desteklenmiyor.',38:'Takım numarası çok büyük.'},
 GALM={1:'Sert limit anahtarı tetiklendi. Konum kaybolmuş olabilir, home yap.',2:'Hareket makine sınırının dışına çıkıyor (soft limit).',3:'Hareket sırasında reset yapıldı. Konum kaybolmuş olabilir, yeniden sıfırla.',4:'Prob alarmı: prob başlangıçta zaten temas halinde.',5:'Prob alarmı: hareket sınırında temas bulunamadı.',6:'Home başarısız: reset oldu.',7:'Home başarısız: kapı açık.',8:'Home başarısız: limit anahtarı kaybı.',9:'Home başarısız: limit anahtarı bulunamadı.'};
 function bridgeMsg(l){
-  if(l.indexOf('[TALAS:HB:')===0){try{var h=JSON.parse(l.slice(10,-1));M.hb=true;M.hbAt=Date.now();M.hbRx=+h.rx||0;}catch(e){}return;}
+  if(l.indexOf('[TALAS:HB:')===0){try{var h=JSON.parse(l.slice(10,-1));M.hb=true;M.hbAt=Date.now();M.hbRx=+h.rx||0;M.hbOpen=h.open;}catch(e){}return;}
   if(l.indexOf('[TALAS:JOB:')===0){try{pcStatus(JSON.parse(l.slice(11,-1)));}catch(e){}return;}
   if(l==='[TALAS:SERIAL:down]'){
     M.zOk=false;
@@ -238,6 +257,7 @@ function mWatch(){
   /* telefon uygulamayı uyuttuysa (zamanlayıcı gecikmesi) bunu kopma sayma */
   if(now-(M.tick||now)>2000){M.lastRx=now;if(M.hb)M.hbAt=now;}
   M.tick=now;
+  linkPaint();
   if(!M.gotStatus&&!M.hb)return;
   var homing=M.pendTxt&&/^\$H/i.test(M.pendTxt[0]||'');
   if(M.bridge&&M.hb){
