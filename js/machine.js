@@ -47,13 +47,22 @@ function linkState(){
 function linkPaint(){
   var l=linkState(),dot=function(c){return '<i class="led'+(c==='off'?'':' '+c)+'"></i>';};
   [].forEach.call(document.querySelectorAll('.mlinks'),function(el){
-    el.innerHTML='<span>'+dot(l.pc[1])+'PC köprüsü: <b>'+l.pc[0]+'</b></span><span>'+dot(l.grbl[1])+'GRBL: <b>'+l.grbl[0]+'</b></span>';
+    /* PC kutusu düğme de: bağlıysa bağlantıyı yeniler, değilse bağlanır */
+    var h='<span data-link="pc" role="button">'+dot(l.pc[1])+'PC köprüsü: <b>'+l.pc[0]+'</b><em>'+(M.bridge?'⟳':'▸')+'</em></span><span>'+dot(l.grbl[1])+'GRBL: <b>'+l.grbl[0]+'</b></span>';
+    if(el._h!==h){el._h=h;el.innerHTML=h;}
   });
   var c=$('#mChip');if(!c)return;
   c.innerHTML='<em>'+dot(l.pc[1])+'PC</em><em>'+dot(l.grbl[1])+'GRBL</em>';
   c.className='mchip two'+(l.pc[1]==='bad'||l.grbl[1]==='bad'?' alarm':'');
   c.title='PC köprüsü: '+l.pc[0]+' · GRBL: '+l.grbl[0];
 }
+function linkTap(){
+  if(M.bridge){mReconnect();return;}
+  if(window.TalasApp&&window.TalasApp.connect){appBridge();return;}
+  connOpen();
+}
+/* gösterge her saniye yeniden çizildiği için dokunma belgeden dinlenir */
+document.addEventListener('pointerup',function(e){if(e.target.closest&&e.target.closest('[data-link="pc"]'))setTimeout(linkTap,0);});
 function mChip(){
   if(typeof connRender==='function')connRender();
   var cb=$('#mConnBtn');if(cb)cb.textContent=M.port?'Bağlantı':'Bağlan';
