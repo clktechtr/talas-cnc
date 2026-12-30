@@ -145,6 +145,8 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2);
         }
         registerInstallReceiver();
+        try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(7); } catch (Exception ignored) { }
+        askReopenPermission();
         load();
         checkUpdate(false);
     }
@@ -189,6 +191,23 @@ public class MainActivity extends Activity {
     private static final String ACTION_INSTALL = "tr.talas.cnc.INSTALL_STATUS";
     private boolean updateWaiting = false, updating = false;
     private BroadcastReceiver installRx;
+
+    /** Bir kez sorulur: güncelleme sonrası kendiliğinden açılma izni. */
+    private void askReopenPermission() {
+        if (Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(this)) return;
+        SharedPreferences sp = getSharedPreferences("talas_upd", MODE_PRIVATE);
+        if (sp.getBoolean("askedOverlay", false)) return;
+        sp.edit().putBoolean("askedOverlay", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Güncellemeden sonra otomatik açılsın mı?")
+                .setMessage("Açılan ayarda Talaş için \"Diğer uygulamaların üzerinde göster\" iznini aç. Talaş bunu yalnızca güncelleme bitince kendini yeniden açmak için kullanır. Vermezsen bildirime dokunarak açarsın.")
+                .setPositiveButton("Ayarı aç", (d, w) -> {
+                    try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); }
+                    catch (Exception ignored) { }
+                })
+                .setNegativeButton("İstemiyorum", null)
+                .show();
+    }
 
     private void startUpdate() {
         if (updating) return;
