@@ -51,3 +51,27 @@ Plotter uygulamanı repoya `plotter/` klasörü olarak koy (`plotter/index.html`
 
 ## PC tarafı iş gönderimi
 Talaş köprüden açıldıysa ve iş 25 satırdan uzunsa, G-code bir kez PC'ye yüklenir (`POST /api/job/<cihaz>`) ve GRBL'ye PC satır satır besler. Telefon uyusa, WiFi kopsa, sayfa kapansa iş sürer; telefon yeniden bağlanınca işe katılır, bittiyse/hata verdiyse bildirim günlüğüne yazar. İş sırasında telefondan yalnızca `? ! ~ Ctrl-X` ve geçersiz kılma baytları geçer. Hata, alarm, reset veya USB kopması işi durdurur (PC otomatik devam etmez). `GET /api/job/<cihaz>` son işin durumunu verir; durum satırları WS'de `[TALAS:JOB:{json}]` olarak yayınlanır.
+
+## 3B yazıcı (Marlin) — GERÇEK YAZICIDA DENENMEDİ
+Adres: `http://PC-IP:8080/yazici/`. Dilimleme için PC'ye **PrusaSlicer** kur (`C:\Program Files\Prusa3D\PrusaSlicer`; başka yerdeyse `yazici.json` içine `"slicer"` yolunu yaz).
+
+### Kurulu sisteme dokunmadan deneme
+Bu dalı ZIP indir, çıkar, `pc\deneme.bat` çift tıkla (kurulu exe'deki Node'u kullanır; port 8090, ayrı ayar klasörü).
+
+### SD karttan baskı (önerilen)
+Dilimle → **G-code indir** → kartı ekrana tak → ekrandan bas. Baskı sürerken Base kartının USB'sini takma / köprüde port açma: kart resetlenir. Bu yolda PC sıcaklık izleyemez ve bildirim vermez.
+
+### İlk deneme sırası
+1. Port ayarları: "3B Yazıcı" için Base kartının USB portunu seç.
+2. Yazıcı sayfası → **Yazıcıyı tanı (M115)**: Marlin sürümü, baud, termal koruma, acil ayrıştırıcı.
+3. Yazıcı ayarlarını gir (tabla, nozul, filament, sıcaklık sınırları).
+4. Soğukken ısıtıcı ve hareket denemesi yap, sonra küçük bir parçayı başında durarak bas.
+5. Boş tablada: baskı sırasında USB'yi çek ve 5 dk bekle; yazıcı `M85` ile kendini kapatmalı. Kapatmıyorsa PC kopmasına karşı koruma YOK demektir.
+
+### Güvenlik
+- Termal koruma firmware işidir; PC yerine geçemez. `Cap:THERMAL_PROTECTION:1` değilse `Configuration.h` içinde doğrula.
+- USB kopar / PC kapanırsa: yazıcının gücünü kes veya başına git. `M85` (baskıda 300 sn, duraklamada 1 saat) yalnızca son çaredir; G-code'da M0/M600 varsa kurulmaz.
+- "Acil durdur" (M112) yazılımdır; elinin altında güç anahtarı olsun.
+- Port açılınca kart **resetlenir**: ekrandan/SD'den baskı sürerken PC'yi açma, köprüyü başlatma/güncelleme, "tanı"ya basma.
+- PC'den baskı sürerken TFT ekrandan hareket/baskı komutu verme.
+- Ağda parola yok.

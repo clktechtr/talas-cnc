@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Talaş · 3B Yazıcı</title>
+<style>
+:root{--bg:#16191f;--card:#1f242d;--fg:#e8ebf0;--mut:#98a2b3;--ac:#ff6a2b;--ok:#3ecf8e;--bad:#ef5350;--warn:#f5a623;--line:#2c333f}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0 auto;max-width:640px;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;padding:max(12px,env(safe-area-inset-top)) 12px 90px}
+header{display:flex;align-items:center;gap:10px;margin-bottom:8px}header b{flex:1;font-size:18px}a{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.ban{border-color:var(--bad);color:#ffb4b2}.mut{color:var(--mut);font-size:12px}
+.temps{display:flex;gap:8px}.temps>div{flex:1;background:#12161c;border-radius:12px;padding:8px;text-align:center}.temps b{display:block;font-size:22px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}label{font-size:12px;color:var(--mut);display:block}
+input,select{width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#12161c;color:var(--fg);font-size:15px}
+button{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:11px 14px;font-size:15px;font-weight:600}
+button.sec{background:#2c333f}button.red{background:var(--bad)}button:disabled{opacity:.4}
+.row{display:flex;gap:8px;margin-top:10px}.row>*{flex:1}
+.bar{height:8px;background:#12161c;border-radius:8px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--ok)}
+canvas{width:100%;aspect-ratio:1;background:#0f1217;border-radius:12px;margin-top:8px}
+summary{cursor:pointer;font-weight:600}
+#estop{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));max-width:616px;margin:auto;padding:16px}
+.ev{font-size:12px;padding:4px 0;border-top:1px solid var(--line)}.ev.err{color:#ffb4b2}.ev.warn{color:var(--warn)}
+</style></head><body>
+<header><a href="/">←</a><b>3B Yazıcı</b><a href="/ayar">Port</a></header>
+<div class="card ban" id="ban" hidden></div>
+<div class="card">
+  <div id="conn">Bağlanılıyor…</div>
+  <div class="temps" style="margin-top:8px"><div>Nozul<b id="tN">–</b></div><div>Tabla<b id="tB">–</b></div></div>
+  <div class="row"><button class="sec" id="detect">Yazıcıyı tanı (M115)</button><button class="sec" id="cool">Isıtıcıları kapat</button></div>
+  <button class="sec" id="reset" hidden style="width:100%;margin-top:8px">Yazıcıyı resetle</button>
+  <div class="mut" id="det" style="white-space:pre-wrap"></div>
+</div>
+<div class="card" id="jobc" hidden>
+  <b id="jname"></b><div class="bar"><i id="jbar"></i></div><div id="jinfo"></div>
+  <div class="row"><button id="pause" class="sec">Duraklat</button><button id="cancel" class="red">İptal</button></div>
+</div>
+<details class="card" id="setc"><summary>Yazıcı ayarları</summary>
+  <div class="g">
+    <label>Tabla X (mm)<input id="c_bedX" type="number"></label><label>Tabla Y (mm)<input id="c_bedY" type="number"></label>
+    <label>Yükseklik Z (mm)<input id="c_bedZ" type="number"></label><label>Nozul (mm)<input id="c_nozzle" type="number" step="0.1"></label>
+    <label>Filament (mm)<input id="c_filament" type="number" step="0.05"></label><label>Geri çekme (mm)<input id="c_retract" type="number" step="0.5"></label>
+    <label>Nozul üst sınır °C<input id="c_hotMax" type="number"></label><label>Tabla üst sınır °C<input id="c_bedMax" type="number"></label>
+  </div>
+  <div class="row"><button id="save">Kaydet</button></div>
+</details>
+<div class="card">
+  <b>Model</b>
+  <input type="file" id="file" accept=".stl,.3mf,.obj" style="margin-top:8px">
+  <label style="margin-top:8px">PrusaSlicer profilim (.ini)<input type="file" id="ini" accept=".ini"></label>
+  <label id="useprow" hidden style="margin-top:6px"><input type="checkbox" id="usep" style="width:auto"> Kendi profilimi kullan <a href="#" id="delp">(sil)</a></label>
+  <div class="mut" id="pmsg"></div>
+  <div class="g" style="margin-top:8px" id="opts">
+    <label>Malzeme<select id="mat"><option value="200,60">PLA</option><option value="235,80">PETG</option><option value="250,100">ABS</option></select></label>
+    <label>Kalite<select id="layer"><option value="0.28">Hızlı 0.28</option><option value="0.2" selected>Normal 0.20</option><option value="0.12">İnce 0.12</option></select></label>
+    <label>Doluluk %<input id="fill" type="number" value="15"></label><label>Duvar sayısı<input id="walls" type="number" value="2"></label>
+    <label>Nozul °C<input id="temp" type="number" value="200"></label><label>Tabla °C<input id="bed" type="number" value="60"></label>
+    <label>Destek<select id="support"><option value="0">Yok</option><option value="1">Otomatik</option></select></label>
+    <label>Kenarlık (mm)<input id="brim" type="number" value="0"></label>
+  </div>
+  <div class="row"><button id="slice">Dilimle</button><button id="scancel" class="sec" hidden>Vazgeç</button></div>
+  <div class="bar" id="sbarw" hidden><i id="sbar"></i></div><div class="mut" id="smsg"></div>
+  <div id="prev" hidden>
+    <div id="sinfo"></div><canvas id="cv" width="800" height="800"></canvas>
+    <input type="range" id="lay" min="0" value="0"><div class="mut" id="lz"></div>
+    <div class="row"><button id="dl">G-code indir (SD kart için)</button></div>
+    <div class="row"><button id="print" class="sec">USB'den yazdır (PC kopmamalı)</button></div>
+  </div>
+</div>
+<div class="card"><b>Olaylar</b><div id="evs"></div></div>
+<button class="red" id="estop">ACİL DURDUR (M112)</button>
+<script>
+const $=s=>document.querySelector(s),API='/api/yazici/yazici';
+let S=null,shown='',filled=false,lost=false,layT=0;
+const hm=s=>s==null?'–':(s>=3600?Math.floor(s/3600)+' sa ':'')+Math.floor(s%3600/60)+' dk';
+async function act(a,extra){
+  const r=await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({act:a},extra))});
+  const j=await r.json();if(!r.ok)throw new Error(j.err||'Olmadı');return j;
+}
+const run=(a,x)=>act(a,x).then(load).catch(e=>alert(e.message));
+/* PC'deki olayları Talaş'ın bildirim günlüğüne (aynı tarayıcı deposu) yaz */
+function logEvents(list){
+  try{
+    const log=JSON.parse(localStorage.getItem('talas-ev')||'[]'),have=new Set(log.map(e=>e.t+e.m));let add=0;
+    for(const e of list){
+      const m='Yazıcı: '+e.m;if(have.has(e.t+m))continue;
+      log.push({t:e.t,s:Date.now(),k:e.k,m,c:''});add++;
+      if(e.k==='err'&&document.hidden&&window.TalasApp&&TalasApp.notify)TalasApp.notify('Talaş: yazıcı hatası',e.m.slice(0,300));
+    }
+    if(add)localStorage.setItem('talas-ev',JSON.stringify(log.slice(-300)));
+  }catch(e){}
+}
+function banner(){
+  const b=[];
+  if(lost)b.push('PC\'ye ulaşılamıyor. PC\'deki baskı sürüyor olabilir; PC kapandıysa yazıcıyı GÖZLE KONTROL ET, gerekirse gücünü kes.');
+  else if(S){
+    if(S.alarm)b.push(S.alarm);
+    if(S.thermal==='kapali')b.push('TERMAL KORUMA KAPALI: baskı engelli.');
+    if(S.thermal==='bilinmiyor')b.push('Termal koruma doğrulanamadı.');
+    if(S.ready&&!S.emergency)b.push('EMERGENCY_PARSER yok: acil durdurma gecikebilir, güç anahtarını kullan.');
+  }
+  $('#ban').hidden=!b.length;$('#ban').textContent=b.join(' ');
+}
+async function load(){
+  try{S=await (await fetch(API,{cache:'no-store'})).json();lost=false;}catch(e){lost=true;banner();return;}
+  banner();logEvents(S.events);
+  $('#conn').textContent=S.halted?'Durduruldu (reset gerekli)':S.ready?'Hazır · '+S.fw+' @'+S.baud+(S.thermal==='acik'?' · termal koruma açık':''):S.state==='open'?'Port açık, Marlin yanıtı bekleniyor…':S.state==='nocfg'?'Port seçilmedi':'USB yok / port açılamadı';
+  const t=S.temp,f=(c,g)=>c==null?'–':Math.round(c)+(g?' / '+g:'')+' °C';
+  $('#tN').textContent=t?f(t.t,t.tt):'–';$('#tB').textContent=t?f(t.b,t.bt):'–';
+  $('#reset').hidden=!S.halted;
+  if(!filled){filled=true;for(const k in S.cfg){const e=$('#c_'+k);if(e)e.value=S.cfg[k]||'';}if(!S.dilim.configured)$('#setc').open=true;}
+  const j=S.job,run_=j&&j.st==='run';
+  $('#jobc').hidden=!j;
+  if(j){
+    $('#jname').textContent=j.name||'Baskı';$('#jbar').style.width=j.pct+'%';
+    $('#jinfo').textContent=(run_?(j.paused?'Duraklatıldı':'Basılıyor'):j.st==='done'?'Tamamlandı':j.st==='stopped'?'İptal edildi':'Hata: '+j.msg)+' · %'+j.pct+' · geçen '+hm(j.elapsed)+(run_?' · kalan '+hm(j.remain):'');
+    $('#pause').textContent=j.paused?'Devam':'Duraklat';$('#pause').disabled=$('#cancel').disabled=!run_;
+  }
+  $('#cool').disabled=$('#detect').disabled=!!run_;
+  const d=S.dilim;
+  $('#slice').disabled=d.busy||!!run_;$('#scancel').hidden=!d.busy;$('#sbarw').hidden=!d.busy;$('#sbar').style.width=d.pct+'%';
+  $('#smsg').textContent=d.err||(d.busy?'%'+d.pct+' '+d.msg:!d.slicer?'PC\'de PrusaSlicer bulunamadı.':'');
+  $('#prev').hidden=!d.info;
+  $('#useprow').hidden=!d.profile;$('#opts').hidden=d.profile&&$('#usep').checked;
+  const bed_=S.cfg.bedX+'x'+S.cfg.bedY;
+  $('#pmsg').textContent=d.profile&&$('#usep').checked&&d.profileBed&&d.profileBed!==bed_?'Dikkat: profildeki tabla '+d.profileBed+', ayarlardaki '+bed_+'.':'';
+  if(d.info&&shown!==d.id){
+    shown=d.id;const i=d.info;
+    $('#sinfo').textContent=d.name+' · '+i.layers+' katman · '+(i.time||'?')+(i.g?' · '+i.g+' g':i.m?' · '+i.m+' m filament':'')+' · '+i.temps.hot+'/'+i.temps.bed+' °C';
+    $('#lay').max=Math.max(0,i.layers-1);$('#lay').value=0;draw(0);
+  }
+  $('#print').disabled=!S.ready||S.halted||!!run_||d.busy;
+  $('#evs').innerHTML='';S.events.slice(-8).reverse().forEach(e=>{const x=document.createElement('div');x.className='ev '+e.k;x.textContent=new Date(e.t).toLocaleTimeString('tr-TR')+' '+e.m;$('#evs').appendChild(x);});
+}
+async function draw(n){
+  const l=await (await fetch('/api/dilim/katman?n='+n)).json(),c=$('#cv').getContext('2d'),bx=S.cfg.bedX,by=S.cfg.bedY,k=800/Math.max(bx,by);
+  c.clearRect(0,0,800,800);c.strokeStyle='#2c333f';c.lineWidth=2;c.strokeRect(0,800-by*k,bx*k,by*k);
+  const col=['#ff6a2b','#ffd166','#6c8cff','#3ecf8e'];c.lineWidth=1.5;
+  for(const s of l.seg){c.strokeStyle=col[s[4]];c.beginPath();c.moveTo(s[0]*k,800-s[1]*k);c.lineTo(s[2]*k,800-s[3]*k);c.stroke();}
+  $('#lz').textContent=l.n==null?'':'Katman '+(l.n+1)+' · Z '+l.z+' mm (üstten görünüş)';
+}
+$('#lay').oninput=e=>{clearTimeout(layT);layT=setTimeout(()=>draw(+e.target.value),80);};
+$('#mat').onchange=e=>{const [a,b]=e.target.value.split(',');$('#temp').value=a;$('#bed').value=b;};
+$('#save').onclick=()=>{const o={};document.querySelectorAll('[id^=c_]').forEach(e=>o[e.id.slice(2)]=+e.value);run('settings',o);};
+$('#slice').onclick=async()=>{
+  const f=$('#file').files[0];if(!f)return alert('Önce STL veya 3MF seç.');
+  const q=new URLSearchParams({name:f.name});['layer','fill','walls','temp','bed','support','brim'].forEach(k=>q.set(k,$('#'+k).value));
+  if(S.dilim.profile&&$('#usep').checked)q.set('profile','1');
+  $('#slice').disabled=true;$('#smsg').textContent='Yükleniyor…';
+  try{const r=await fetch('/api/dilim?'+q,{method:'POST',body:f});if(!r.ok)alert((await r.json()).err);}catch(e){alert('Yüklenemedi: '+e.message);}
+  load();
+};
+$('#usep').onchange=load;
+$('#ini').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=await fetch('/api/dilim/profil',{method:'POST',body:await f.text()});
+  if(r.ok)$('#usep').checked=true;else alert((await r.json()).err);
+  e.target.value='';load();
+};
+$('#delp').onclick=async e=>{e.preventDefault();await fetch('/api/dilim/profil',{method:'POST',body:''});$('#usep').checked=false;load();};
+$('#dl').onclick=async()=>{
+  const u='/api/dilim/gcode?id='+shown,r=await fetch(u);
+  if(!r.ok)return alert((await r.json()).err);
+  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());
+  a.download=(/filename="([^"]+)"/.exec(r.headers.get('Content-Disposition'))||[])[1]||'model.gcode';a.click();
+};
+$('#print').onclick=async()=>{
+  if(!confirm('Tabla boş ve temiz mi, filament takılı mı? Baskı başlatılsın mı?'))return;
+  try{await act('print',{id:shown});}
+  catch(e){
+    if(e.message!=='THERMAL?')return alert(e.message);
+    if(!confirm('Termal koruma doğrulanamadı. Firmware\'de açık olduğundan emin değilsen BASMA. Yazıcının başında duracaksan devam et.'))return;
+    try{await act('print',{id:shown,riskOk:true});}catch(x){alert(x.message);}
+  }
+  load();
+};
+$('#pause').onclick=()=>run(S.job.paused?'resume':'pause');
+$('#cancel').onclick=()=>{if(confirm('Baskı iptal edilsin mi?'))run('cancel');};
+$('#cool').onclick=()=>run('cooldown');
+$('#scancel').onclick=()=>run('slicecancel');
+$('#reset').onclick=()=>run('reset');
+$('#estop').onclick=()=>run('estop');
+$('#detect').onclick=async()=>{
+  if(!confirm('Port yeniden açılır ve yazıcı kartı resetlenir. Ekrandan/SD\'den baskı sürüyorsa VAZGEÇ. Devam?'))return;
+  $('#det').textContent='Deneniyor (20 sn kadar)…';
+  try{
+    const r=await act('detect');
+    $('#det').textContent=r.ok?(r.marlin?'Marlin':'Marlin DEĞİL?')+' · '+r.fw+' @'+r.baud+'\nTermal koruma: '+(r.caps.THERMAL_PROTECTION===1?'açık':r.caps.THERMAL_PROTECTION===0?'KAPALI':'bildirmiyor')+' · Acil ayrıştırıcı: '+(r.caps.EMERGENCY_PARSER?'var':'yok')+'\n\n'+r.raw:'Yanıt yok.\n'+r.tried.map(x=>x.baud+': '+(x.err||x.got||'boş')).join('\n');
+  }catch(e){$('#det').textContent=e.message;}
+  load();
+};
+load();setInterval(load,2000);
+</script></body></html>

@@ -122,9 +122,9 @@ class Tray : ApplicationContext
         ToolStripMenuItem miUpd = new ToolStripMenuItem("Güncellemeyi şimdi denetle");
         miUpd.Click += delegate { CheckUpdate(true); };
         ToolStripMenuItem miRestart = new ToolStripMenuItem("Köprüyü yeniden başlat");
-        miRestart.Click += delegate { StopNode(); fastFails = 0; StartNode(); };
+        miRestart.Click += delegate { if (!SureIfBusy()) return; StopNode(); fastFails = 0; StartNode(); };
         ToolStripMenuItem miQuit = new ToolStripMenuItem("Çıkış");
-        miQuit.Click += delegate { Quit(); };
+        miQuit.Click += delegate { if (SureIfBusy()) Quit(); };
         m.Items.Add(miAddr);
         m.Items.Add(miState);
         m.Items.Add(new ToolStripSeparator());
@@ -189,6 +189,17 @@ class Tray : ApplicationContext
         }
         catch { return false; }
     }
+
+    // İş / baskı sürerken köprüyü kapatmak makineyi yarıda bırakır (yazıcıda ısıtıcılar açık kalabilir).
+    bool SureIfBusy()
+    {
+        if (!BridgeBusy()) return true;
+        return MessageBox.Show("Şu an iş veya baskı sürüyor. Devam edersen yarıda kalır; yazıcıyı kontrol et. Yine de devam edilsin mi?",
+            "Talaş Köprü", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    static extern uint SetThreadExecutionState(uint flags);
 
     void Balloon(string t, string m, ToolTipIcon ic)
     {
@@ -389,6 +400,8 @@ class Tray : ApplicationContext
     void Watch()
     {
         if (quitting) return;
+        // iş sürerken Windows boşta uykuya geçmesin (kapağı kapatma / güç düğmesi yine uyutur)
+        SetThreadExecutionState(BridgeBusy() ? 0x80000001u : 0x80000000u);
         ReadPort();
         miAddr.Text = "Telefon adresi: " + CurrentUrl();
         if (node != null && !node.HasExited) { miState.Text = "Durum: çalışıyor"; return; }

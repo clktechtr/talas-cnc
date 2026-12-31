@@ -25,7 +25,7 @@ jobs:
           $o = "dist\Talas-Kopru"
           New-Item -ItemType Directory -Force "$o\node","$o\app\talas" | Out-Null
           Copy-Item (Get-Command node).Source "$o\node\node.exe"
-          Copy-Item pc\server.js,pc\package.json "$o\app"
+          Copy-Item pc\server.js,pc\marlin.js,pc\dilim.js,pc\package.json "$o\app"
           Copy-Item pc\public "$o\app\public" -Recurse
           Copy-Item pc\node_modules "$o\app\node_modules" -Recurse
           foreach ($i in "index.html","manifest.webmanifest") { Copy-Item $i "$o\app\talas" }

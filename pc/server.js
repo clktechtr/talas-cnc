@@ -52,7 +52,8 @@ const DEFAULT_CFG = {
   port: 8080,
   devices: {
     cnc:     { name: 'CNC',     port: '', serial: '', baud: 115200, app: '/cnc/' },
-    plotter: { name: 'Plotter', port: '', serial: '', baud: 115200, app: '/plotter/' }
+    plotter: { name: 'Plotter', port: '', serial: '', baud: 115200, app: '/plotter/' },
+    yazici:  { name: '3B Yazıcı', port: '', serial: '', baud: 250000, app: '/yazici/', type: 'marlin' }
   }
 };
 function loadCfg() {
@@ -60,7 +61,7 @@ function loadCfg() {
     const c = JSON.parse(fs.readFileSync(CFG_FILE, 'utf8'));
     const d = JSON.parse(JSON.stringify(DEFAULT_CFG));
     if (c.port) d.port = +c.port;
-    if (c.devices) d.devices = c.devices;
+    if (c.devices) d.devices = Object.assign({ yazici: d.devices.yazici }, c.devices);   // eski ayar.json'a yazıcıyı ekle
     Object.keys(d.devices).forEach(k => { d.devices[k] = Object.assign({ name: k, port: '', serial: '', baud: 115200, app: '/' + k + '/' }, d.devices[k]); });
     return d;
   } catch (e) { return JSON.parse(JSON.stringify(DEFAULT_CFG)); }
@@ -115,6 +116,7 @@ class Dev {
       this.sp = sp; this.state = 'open'; this.err = ''; this.lastRx = Date.now(); this.lbuf = '';
       plog(this.id, 'Seri port açıldı: ' + p + ' @' + (c.baud || 115200));
       this.notify();
+      this.onOpen();
       sp.on('data', b => {
         this.lastRx = Date.now();
         const s = this.dec.write(b);
@@ -122,13 +124,7 @@ class Dev {
         this.lbuf += s; let i;
         while ((i = this.lbuf.indexOf('\n')) >= 0) {
           const ln = this.lbuf.slice(0, i).trim(); this.lbuf = this.lbuf.slice(i + 1);
-          if (/^(error:|ALARM:)/.test(ln)) plog(this.id, 'GRBL: ' + ln);
-          const pm = /^\[PRB:([-\d.]+),([-\d.]+),([-\d.]+)[^:]*:(\d)/.exec(ln);
-          if (pm && this.job && this.job.st === 'run') this.job.prb.push({ x: +pm[1], y: +pm[2], z: +pm[3], ok: pm[4] === '1' });
-          if (ln === 'ok') this.onAck(false, ln);
-          else if (/^error:/.test(ln)) this.onAck(true, ln);
-          else if (/^ALARM:/.test(ln)) this.jobFail(ln);
-          else if (/^Grbl\s/i.test(ln)) this.jobFail('GRBL yeniden başladı (reset: güç/USB/Arduino)');
+          this.onLine(ln);
         }
         if (this.lbuf.length > 4096) this.lbuf = '';
       });
@@ -136,11 +132,23 @@ class Dev {
       sp.on('close', () => {
         if (this.sp !== sp) return;
         this.sp = null; const was = this.state === 'open'; this.state = 'error'; this.err = 'USB bağlantısı koptu';
-        this.jobFail('USB bağlantısı koptu');
+        this.onClose('USB bağlantısı koptu');
         if (was) { plog(this.id, 'Seri port koptu (kablo çıktı veya Windows portu kapattı).'); this.notify(); }
         this.schedule(1500);
       });
     });
+  }
+
+  onOpen() { }
+  onClose(msg) { this.jobFail(msg); }
+  onLine(ln) {
+    if (/^(error:|ALARM:)/.test(ln)) plog(this.id, 'GRBL: ' + ln);
+    const pm = /^\[PRB:([-\d.]+),([-\d.]+),([-\d.]+)[^:]*:(\d)/.exec(ln);
+    if (pm && this.job && this.job.st === 'run') this.job.prb.push({ x: +pm[1], y: +pm[2], z: +pm[3], ok: pm[4] === '1' });
+    if (ln === 'ok') this.onAck(false, ln);
+    else if (/^error:/.test(ln)) this.onAck(true, ln);
+    else if (/^ALARM:/.test(ln)) this.jobFail(ln);
+    else if (/^Grbl\s/i.test(ln)) this.jobFail('GRBL yeniden başladı (reset: güç/USB/Arduino)');
   }
 
   /* ---- PC tarafında iş gönderimi: telefon uyusa/WiFi gitse de iş sürer ---- */
@@ -226,9 +234,12 @@ class Dev {
     this.opening = false; this.stopped = false; this.open();
   }
 }
+const dilim = require('./dilim')({ DATA, plog });
+const Marlin = require('./marlin')(Dev, { plog, limits: () => { const c = dilim.cfg(); return { hotMax: c.hotMax, bedMax: c.bedMax, bedZ: c.bedZ }; } });
+const makeDev = id => CFG.devices[id].type === 'marlin' ? new Marlin(id) : new Dev(id);
 const DEVS = {};
 function syncDevs() {
-  Object.keys(CFG.devices).forEach(id => { if (!DEVS[id]) { DEVS[id] = new Dev(id); DEVS[id].open(); } });
+  Object.keys(CFG.devices).forEach(id => { if (!DEVS[id]) { DEVS[id] = makeDev(id); DEVS[id].open(); } });
 }
 syncDevs();
 setInterval(() => { Object.keys(DEVS).forEach(k => { const d = DEVS[k]; if (d.jobBusy()) d.bcJob(true); }); }, 1000);
@@ -237,6 +248,7 @@ setInterval(() => { Object.keys(DEVS).forEach(k => { const d = DEVS[k]; if (d.jo
 setInterval(() => {
   Object.keys(DEVS).forEach(k => {
     const d = DEVS[k], open = d.state === 'open', j = d.job;
+    if (d instanceof Marlin) return;          // yazıcının kendi gözetimi var ('?' GRBL'ye özgü)
     if (open && (d.clients.size || d.jobBusy()) && Date.now() - d.lastRx > 800) d.write('?');
     const age = open ? Date.now() - d.lastRx : 0;
     const homing = j && j.st === 'run' && /^\$H/i.test(j.pendTxt[0] || '');
@@ -265,6 +277,10 @@ function under(base, rel) {
 }
 function json(res, code, obj) { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(obj)); }
 function body(req, max) { max = max || 1e6; return new Promise(r => { let b = ''; req.on('data', c => { b += c; if (b.length > max) req.destroy(); }); req.on('end', () => r(b)); }); }
+function sameOrigin(req) {
+  const o = req.headers.origin; if (!o) return true;
+  try { return new URL(o).host === req.headers.host; } catch (e) { return false; }
+}
 function ips() {
   const o = []; const n = os.networkInterfaces();
   Object.keys(n).forEach(k => n[k].forEach(a => { if (a.family === 'IPv4' && !a.internal) o.push(a.address); }));
@@ -276,7 +292,7 @@ function info() {
     const c = CFG.devices[id], v = DEVS[id];
     d[id] = { name: c.name, port: c.port, serial: c.serial, baud: c.baud, app: c.app, state: v ? v.state : 'nocfg', err: v ? v.err : '', clients: v ? v.clients.size : 0, lastRx: v ? v.lastRx : 0 };
   });
-  return { bridge: true, probeJob: true, version: VERSION, listErr: LIST_ERR, busy: Object.keys(DEVS).some(k => DEVS[k].jobBusy()), host: os.hostname(), ips: ips(), port: CFG.port, devices: d };
+  return { bridge: true, probeJob: true, version: VERSION, listErr: LIST_ERR, busy: dilim.busy() || Object.keys(DEVS).some(k => DEVS[k].jobBusy()), host: os.hostname(), ips: ips(), port: CFG.port, devices: d };
 }
 
 const server = http.createServer(async (req, res) => {
@@ -301,6 +317,53 @@ const server = http.createServer(async (req, res) => {
       const st = dev.jobStatus();
       return json(res, 200, { job: st, raw: dev.job && !u.searchParams.has('lite') ? dev.job.raw : null, meta: dev.job ? dev.job.meta : null, prb: dev.job ? dev.job.prb : null });
     }
+    // Tarayıcıdan gelen yazma isteği aynı adresten olmalı (başka bir web sayfası yazıcıyı ısıtamasın)
+    if (req.method === 'POST' && !sameOrigin(req)) return json(res, 403, { err: 'Yabancı kaynak' });
+    let ym = /^\/api\/yazici\/([a-z0-9_-]+)$/.exec(p);
+    if (ym) {
+      const dev = DEVS[ym[1]]; if (!(dev instanceof Marlin)) return json(res, 404, { err: 'Yazıcı yok' });
+      if (req.method !== 'POST') return json(res, 200, { state: dev.state, err: dev.err, baud: dev.cfg.baud, ready: dev.ready, halted: dev.halted, fw: dev.fw, thermal: dev.ready ? dev.thermal() : '', emergency: !!dev.caps.EMERGENCY_PARSER, temp: dev.temp, alarm: dev.alarm, job: dev.jobStatus(), events: dev.events.slice(-30), cfg: dilim.cfg(), dilim: dilim.status() });
+      try {
+        const b = JSON.parse((await body(req)) || '{}');
+        if (b.act === 'detect') {
+          const r = await dev.detect();
+          if (r.ok) { CFG.devices[ym[1]].baud = r.baud; saveCfg(); plog(ym[1], 'Tanındı: ' + r.fw + ' @' + r.baud); }
+          return json(res, 200, r);
+        }
+        if (b.act === 'print') {
+          if (dilim.busy()) throw new Error('Dilimleme bitmeden baskı başlatılamaz.');
+          dev.startJob(dilim.lines(b.id), { name: dilim.status().name, riskOk: !!b.riskOk });
+        }
+        else if (b.act === 'pause') dev.pause();
+        else if (b.act === 'resume') dev.resume();
+        else if (b.act === 'cancel') dev.cancel();
+        else if (b.act === 'cooldown') { if (!dev.jobBusy()) dev.heatersOff(); }
+        else if (b.act === 'estop') dev.estop();
+        else if (b.act === 'reset') { if (dev.jobBusy()) throw new Error('Önce baskıyı iptal et.'); await dev.restart(); }
+        else if (b.act === 'settings') { if (dev.jobBusy()) throw new Error('Baskı sürerken ayar değişmez.'); dilim.setCfg(b); }
+        else if (b.act === 'slicecancel') dilim.cancel();
+        else throw new Error('Bilinmeyen işlem');
+        return json(res, 200, { ok: true });
+      } catch (e) { return json(res, 409, { err: e.message }); }
+    }
+    if (p === '/api/dilim' && req.method === 'POST') {
+      try {
+        if (Object.keys(DEVS).some(k => DEVS[k] instanceof Marlin && DEVS[k].jobBusy())) throw new Error('Baskı sürerken dilimleme kapalı (eski PC baskıyı aksatabilir).');
+        await dilim.slice(req, u.searchParams); return json(res, 200, { ok: true });
+      } catch (e) { req.resume(); return json(res, 409, { err: e.message }); }
+    }
+    if (p === '/api/dilim/profil' && req.method === 'POST') {
+      try { dilim.setProfile(await body(req)); return json(res, 200, { ok: true }); }
+      catch (e) { return json(res, 409, { err: e.message }); }
+    }
+    if (p === '/api/dilim/gcode') {
+      try {
+        const g = dilim.download(u.searchParams.get('id'));
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="' + g.name + '"', 'Cache-Control': 'no-store' });
+        return res.end(g.text);
+      } catch (e) { return json(res, 409, { err: e.message }); }
+    }
+    if (p === '/api/dilim/katman') return json(res, 200, dilim.layer(+u.searchParams.get('n')) || { seg: [] });
     if (p === '/api/log') {
       let all = LOGMEM.slice();
       try { all = fs.readFileSync(LOG_FILE, 'utf8').split('\n').filter(Boolean); } catch (e) { }
@@ -318,7 +381,7 @@ const server = http.createServer(async (req, res) => {
           if (o.serial !== undefined) c.serial = String(o.serial);
           if (o.baud !== undefined) c.baud = +o.baud || 115200;
           CFG.devices[id] = c;
-          if (!DEVS[id]) { DEVS[id] = new Dev(id); DEVS[id].open(); }
+          if (!DEVS[id]) { DEVS[id] = makeDev(id); DEVS[id].open(); }
           else if (ch) { plog(id, 'Ayar değişti: port=' + c.port + ' baud=' + c.baud); DEVS[id].restart(); }
         });
         saveCfg();
@@ -338,6 +401,7 @@ const server = http.createServer(async (req, res) => {
       const f = under(base, rel); if (!f) { res.writeHead(403); res.end(); return; }
       return serveFile(res, f);
     }
+    if (p === '/yazici' || p === '/yazici/') return serveFile(res, path.join(DIR, 'public', 'yazici.html'));
     if (p === '/ayar') return serveFile(res, path.join(DIR, 'public', 'ayar.html'));
     const f = under(path.join(DIR, 'public'), p === '/' ? 'index.html' : p.slice(1));
     if (!f) { res.writeHead(403); res.end(); return; }
@@ -349,7 +413,7 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ noServer: true, handleProtocols: ps => ps.values().next().value || false });
 server.on('upgrade', (req, sock, head) => {
   let m; try { m = /^\/ws\/([a-z0-9_-]+)$/.exec(new URL(req.url, 'http://x').pathname); } catch (e) { m = null; }
-  if (!m || !DEVS[m[1]]) { sock.write('HTTP/1.1 404 Not Found\r\n\r\n'); sock.destroy(); return; }
+  if (!m || !DEVS[m[1]] || (DEVS[m[1]] instanceof Marlin && !sameOrigin(req))) { sock.write('HTTP/1.1 404 Not Found\r\n\r\n'); sock.destroy(); return; }
   wss.handleUpgrade(req, sock, head, ws => {
     const dev = DEVS[m[1]]; dev.clients.add(ws); ws.isAlive = true;
     const who = (req.socket.remoteAddress || '').replace('::ffff:', '');
